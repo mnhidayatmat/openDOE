@@ -1,0 +1,12 @@
+[package]
+name = "opendoe-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+nalgebra = "0.35.0"
+serde = { version = "1.0.230", features = ["derive"] }
+statrs = "0.19.1"
+
+[dev-dependencies]
+serde_json = "1.0.157"

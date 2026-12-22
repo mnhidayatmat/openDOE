@@ -1,0 +1,22 @@
+[package]
+name = "opendoe"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+axum = "0.8.9"
+calamine = "0.40.0"
+csv = "1.4.0"
+dirs = "7.0.0"
+mime_guess = "2.0.5"
+opendoe-core = { version = "0.1.0", path = "../core" }
+png = "0.18.1"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+rust-embed = "8.14.0"
+rust_xlsxwriter = "0.107.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+svg2pdf = "0.13.0"
+tiff = "0.11.3"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net"] }
