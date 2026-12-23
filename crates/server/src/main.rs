@@ -490,17 +490,69 @@ fn app(state: App) -> Router {
         .with_state(state)
 }
 
+/// Whether the program that holds the port is openDOE itself.
+fn already_running(port: u16) -> bool {
+    use std::io::{Read, Write};
+    let wait = std::time::Duration::from_secs(3);
+    let ask = || -> std::io::Result<String> {
+        let mut c = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), wait)?;
+        c.set_read_timeout(Some(wait))?;
+        write!(c, "GET / HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n")?;
+        let mut page = Vec::new();
+        c.take(64 * 1024).read_to_end(&mut page)?;
+        Ok(String::from_utf8_lossy(&page).into_owned())
+    };
+    ask().is_ok_and(|p| p.contains("<title>openDOE</title>"))
+}
+
+fn open_browser(url: &str) -> anyhow::Result<()> {
+    let (program, args): (&str, &[&str]) = if cfg!(windows) {
+        ("cmd", &["/C", "start", "", url])
+    } else if cfg!(target_os = "macos") {
+        ("/usr/bin/open", &[url])
+    } else {
+        ("xdg-open", &[url])
+    };
+    let status = std::process::Command::new(program).args(args).status()?;
+    anyhow::ensure!(status.success(), "{program} ended with {status}");
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let result = serve().await;
+    // The console window of a shortcut would close before the message can be read.
+    if let (Err(e), true) = (&result, cfg!(windows) && std::env::args().any(|a| a == "--open")) {
+        eprintln!("{e:#}\nPress Enter to close this window.");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+    result
+}
+
+async fn serve() -> anyhow::Result<()> {
     let db = match std::env::var_os("OPENDOE_DB") {
         Some(p) => PathBuf::from(p),
         None => dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("openDOE").join("studies.db"),
     };
     let port: u16 = std::env::var("OPENDOE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(4870);
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    println!("openDOE is running at http://localhost:{port}");
-    println!("Studies are saved in {}", db.display());
+    let open = std::env::args().any(|a| a == "--open");
+    let url = format!("http://localhost:{port}");
+    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+        Ok(l) => l,
+        Err(_) if open && already_running(port) => return open_browser(&url),
+        Err(e) => anyhow::bail!("Port {port} could not be used: {e}. Close the program that uses it, or set OPENDOE_PORT to another number."),
+    };
     let state = App { store: Arc::new(Store::open(&db)?), runner: Arc::default() };
+    println!("openDOE is running at {url}");
+    println!("Studies are saved in {}", db.display());
+    if open {
+        if cfg!(windows) {
+            println!("Keep this window open while you use openDOE. Close it to quit.");
+        }
+        if let Err(e) = open_browser(&url) {
+            eprintln!("The browser could not be opened: {e}");
+        }
+    }
     let runner = state.runner.clone();
     tokio::select! {
         r = axum::serve(listener, app(state)) => r?,
@@ -523,6 +575,9 @@ async fn asked_to_close() {
         let Ok(mut term) = signal(SignalKind::terminate()) else { return };
         tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term.recv() => {} }
     }
-    #[cfg(not(unix))]
-    let _ = tokio::signal::ctrl_c().await;
+    #[cfg(windows)]
+    {
+        let Ok(mut close) = tokio::signal::windows::ctrl_close() else { return };
+        tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = close.recv() => {} }
+    }
 }

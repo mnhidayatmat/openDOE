@@ -1,0 +1,65 @@
+name: Installers
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci && npm run build && npm test
+        working-directory: web
+      - run: cargo test --workspace --locked
+      - run: packaging/macos/build.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: macos, path: target/dist/*.dmg, if-no-files-found: error }
+  windows:
+    runs-on: windows-latest
+    env:
+      # Users then don't need the Visual C++ runtime.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p opendoe
+      - run: choco install nsis -y --no-progress
+      - name: Make the installer
+        shell: bash
+        run: |
+          mkdir -p target/dist
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/server/Cargo.toml | head -1)
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/NSIS/makensis.exe" /WX "/DVERSION=${version%$'\r'}" packaging/windows/installer.nsi
+      - name: Install, start and uninstall
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\openDOE"
+          Start-Process (Get-Item target\dist\*-setup.exe).FullName -ArgumentList '/S' -Wait
+          $p = Start-Process "$dir\opendoe.exe" -PassThru
+          $page = Invoke-WebRequest http://localhost:4870 -MaximumRetryCount 10 -RetryIntervalSec 1
+          if ($page.Content -notmatch '<title>openDOE</title>') { throw 'The page did not load.' }
+          Stop-Process $p; $p.WaitForExit()
+          Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+          if (Test-Path "$dir\opendoe.exe") { throw 'The program is still there.' }
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: target/dist/*.exe, if-no-files-found: error }
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --title "openDOE $GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

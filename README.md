@@ -12,7 +12,16 @@ A web app for parametric optimisation of simulations. It plans the cases, fits a
 
 The ventilation study is made-up sample data. The OpenFOAM and openFLOW examples on the start page run real simulations.
 
-## Run
+## Install
+
+Get the installer from the Releases page of this repository, when a release is published. openDOE opens in your browser.
+
+- **macOS 11 or newer**: open the `.dmg` and drag openDOE to Applications. The app isn't signed by an Apple developer account, so macOS blocks the first start: open **System Settings > Privacy & Security** and choose **Open Anyway**. Quit openDOE from the Dock.
+- **Windows (64-bit)**: run the `-windows-setup.exe` file. If SmartScreen shows a warning, choose **More info > Run anyway**. Keep the openDOE window open while you work, and close it to quit.
+
+Removing openDOE keeps your studies and simulation folders.
+
+## Run from source
 
 Needs Rust and Node.js 24 or newer.
 
@@ -71,11 +80,17 @@ cargo test --workspace
 cd web && npm test
 ```
 
+## Make the installers
+
+- macOS: build `web`, then run `packaging/macos/build.sh`. The `.dmg` is saved in `target/dist`.
+- Both systems: start the **Installers** workflow on GitHub, or push a tag such as `v0.2.0` to get a draft release with both files.
+
 ## Layout
 
 - `crates/core`: designs, regression, ANOVA and optimiser
 - `crates/server`: local web server, solver runs, storage, Excel files and figure conversion
 - `web`: React interface and Plotly figures
+- `packaging`: macOS app and Windows installer
 - `examples`: OpenFOAM and openFLOW example cases, included in the program
 
 ## Not included yet
