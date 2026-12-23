@@ -1,0 +1,85 @@
+SDAT
+SCFLOW
+ 1 0 0 UTF-8
+GPH
+duct.gph
+FPH
+duct
+ETCO
+duct
+/
+ICONO 0
+IPHAS 0
+/
+#
+TM_CYCLE
+    300
+#
+TM_CYCLE_PROG
+    steady
+#
+EQUA
+ MOM 1
+ PC 1
+ ENERGY 0
+ TURB 0
+/
+#
+BASI
+    101325 293.15 0
+#
+GRAV
+    0 -9.81 0
+#
+PROPERTY
+    1 general air
+      fluid
+        density
+          incompressible
+            1.205
+        viscosity
+          value
+            1.82e-05
+        specific_heat
+          value
+            1005
+        heat_conductivity
+          value
+            0.0257
+      /
+/
+#
+PART_MATERIAL
+  openFlow air
+/
+#
+BC_FLOWIO
+  @inlet1
+  velocity
+  VELX 0.1
+  VELY 0
+  VELZ 0
+/
+  xMin
+/
+/
+#
+BC_FLOWIO
+  @outlet1
+  pressure
+  PRES 0
+/
+  xMax
+/
+/
+#
+BC_STRESS
+  @DefaultStressBC
+    function_type
+      adaptive
+/
+    @UNDEFINEDMOM
+/
+/
+#
+GOGO

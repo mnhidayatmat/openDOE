@@ -5,14 +5,16 @@ import type { View } from "./figures.ts";
 import { Cases } from "./steps/Cases.tsx";
 import { Export } from "./steps/Export.tsx";
 import { Model } from "./steps/Model.tsx";
+import { Simulate } from "./steps/Simulate.tsx";
 import { Optimize } from "./steps/Optimize.tsx";
 import { Plots } from "./steps/Plots.tsx";
 import { Setup } from "./steps/Setup.tsx";
+import { active, clearRuns, mergeRuns } from "./link.ts";
 import { blankProject, sampleProject } from "./study.ts";
-import type { Optimum, Outcome, Project } from "./types.ts";
+import type { Optimum, Outcome, Project, RunStatus } from "./types.ts";
 import { Note } from "./ui.tsx";
 
-const steps = ["Variables", "Cases", "Model", "Plots", "Optimise", "Export"];
+const steps = ["Variables", "Cases", "Simulate", "Model", "Plots", "Optimise", "Export"];
 const currentId = () => location.hash.replace(/^#\/?/, "");
 
 export function App() {
@@ -30,11 +32,15 @@ function Home() {
   const open = async (make: () => Project | Promise<Project>) => {
     try { location.hash = `/${(await api.create(await make())).id}`; } catch (e) { setError((e as Error).message); }
   };
+  const example = async (name: string) => {
+    try { location.hash = `/${(await api.example(name)).id}`; } catch (e) { setError((e as Error).message); }
+  };
   return (
     <main className="home">
       <h1>openDOE</h1>
       <p>Plan simulation cases, find how your variables shape the results, and get a design to test next.</p>
       <div className="bar"><button className="primary" onClick={() => open(blankProject)}>New study</button><button onClick={() => open(sampleProject)}>Open the sample study</button></div>
+      <p className="hint">To see openDOE run real simulations, open the <button className="link" onClick={() => example("openfoam")}>OpenFOAM example</button> or the <button className="link" onClick={() => example("openflow")}>openFLOW example</button>.</p>
       {error && <Note kind="error">{error}</Note>}
       {list && list.length > 0 && <section><h2>Your studies</h2><ul className="studies">{list.map((s) => (
         <li key={s.id}><a href={`#/${s.id}`}>{s.name}</a><time>{new Date(s.updated * 1000).toLocaleString()}</time>
@@ -65,12 +71,16 @@ function Study({ id }: { id: string }) {
     }, (e) => setError(e.message));
   }, [id]);
 
+  const writing = useRef<Promise<void>>(undefined);
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
+    while (writing.current) await writing.current;
     const p = pending.current;
     if (!p) return;
     pending.current = undefined;
-    try { await api.save(id, p); if (!pending.current) setSaved("saved"); } catch { pending.current ??= p; setSaved("failed"); }
+    writing.current = api.save(id, p).then(() => { if (!pending.current) setSaved("saved"); }, () => { pending.current ??= p; setSaved("failed"); });
+    await writing.current;
+    writing.current = undefined;
   }, [id]);
   const latest = useRef<Project>(undefined);
   latest.current = project;
@@ -89,6 +99,36 @@ function Study({ id }: { id: string }) {
     return () => { removeEventListener("beforeunload", warn); flush(); };
   }, [flush]);
 
+  const [status, setStatus] = useState<RunStatus>();
+  const [runError, setRunError] = useState("");
+  const poll = useCallback(async () => {
+    const before = latest.current;
+    if (!before?.link || !before.runs.length || pending.current || writing.current) return;
+    try {
+      const s = await api.runs(id);
+      // The answer is about the saved study, so it must not meet newer changes.
+      if (latest.current !== before) return;
+      setStatus(s); setRunError("");
+      const next = mergeRuns(before, s);
+      if (next !== before) change(() => next);
+    } catch (e) { setRunError((e as Error).message); }
+  }, [id, change]);
+  const act = useCallback(async (action: "start" | "stop" | "collect", cases: number[] = []) => {
+    if (action === "start") change((q) => clearRuns(q, cases));
+    await flush();
+    if (pending.current) throw new Error("The study could not be saved, so nothing was started.");
+    await api.act(id, action, cases);
+    await poll();
+  }, [id, change, flush, poll]);
+  const busy = status?.cases.some((c) => active(c.state)) ?? false, linked = Boolean(project?.link);
+  useEffect(() => {
+    if (!linked) return;
+    poll();
+    if (step !== 2 && !busy) return;
+    const t = setInterval(poll, 1500);
+    return () => clearInterval(t);
+  }, [linked, step, busy, poll]);
+
   const p = project;
   useEffect(() => { setOptimum(undefined); }, [p?.runs, p?.terms, p?.goals, p?.fixed, p?.factors]);
   useEffect(() => {
@@ -99,7 +139,7 @@ function Study({ id }: { id: string }) {
   }, [p?.runs, p?.terms, p?.factors]);
 
   if (!p) return <main className="home">{error ? <><Note kind="error">{error}</Note><p><a href="#/">Back to your studies</a></p></> : <p>Opening…</p>}</main>;
-  const usable = (i: number) => i === 0 || (p.runs.length > 0 && (i === 1 || i === 2 || outcomes.some((o) => o.ok)));
+  const usable = (i: number) => i === 0 || (p.runs.length > 0 && (i <= 3 || outcomes.some((o) => o.ok)));
   const ready = outcomes.length === p.responses.length;
   const response = Math.min(view.response, p.responses.length - 1), safeView = { ...view, response };
 
@@ -118,10 +158,11 @@ function Study({ id }: { id: string }) {
         {error && <Note kind="error">{error}</Note>}
         {step === 0 && <Setup project={p} change={change} done={() => { reset(latest.current!); setStep(1); }} />}
         {step === 1 && <Cases project={p} change={change} />}
-        {step === 2 && <Model project={p} outcomes={outcomes} response={response} setResponse={(r) => setView({ ...view, response: r })} change={change} />}
-        {step === 3 && ready && <Plots project={p} outcomes={outcomes} view={safeView} setView={setView} style={style} />}
-        {step === 4 && ready && <Optimize project={p} outcomes={outcomes} optimum={optimum} setOptimum={setOptimum} change={change} style={style} />}
-        {step === 5 && ready && <Export project={p} outcomes={outcomes} hold={view.hold} optimum={optimum} style={style} setStyle={setStyle} />}
+        {step === 2 && <Simulate id={id} project={p} change={change} flush={flush} status={status} error={runError} act={act} />}
+        {step === 3 && <Model project={p} outcomes={outcomes} response={response} setResponse={(r) => setView({ ...view, response: r })} change={change} />}
+        {step === 4 && ready && <Plots project={p} outcomes={outcomes} view={safeView} setView={setView} style={style} />}
+        {step === 5 && ready && <Optimize project={p} outcomes={outcomes} optimum={optimum} setOptimum={setOptimum} change={change} style={style} />}
+        {step === 6 && ready && <Export project={p} outcomes={outcomes} hold={view.hold} optimum={optimum} style={style} setStyle={setStyle} />}
       </main>
     </div>
   );

@@ -1,4 +1,4 @@
-import type { DesignSpec, Factor, Optimum, Outcome, Project, Run, Solution, Term } from "./types.ts";
+import type { DesignSpec, Factor, Inspection, Link, Optimum, Outcome, Output, Places, Preview, Project, Run, RunStatus, Solution, Term } from "./types.ts";
 import type { Cell } from "./match.ts";
 
 async function call(path: string, init?: RequestInit): Promise<globalThis.Response> {
@@ -30,6 +30,18 @@ export const api = {
   optimize: (p: Project) => ask<Optimum>("optimize", goals(p)),
   goalMap: (p: Project, points: number[][]) => ask<{ desirability: number; feasible: boolean }[]>("goal-map", { ...goals(p), points }),
   evaluate: (p: Project, x: number[]) => ask<Solution>("evaluate", { ...goals(p), x }),
+  places: async (): Promise<Places> => (await call("solvers")).json(),
+  setPlace: (key: string, value: string) => send("solvers", { key, value }, "PUT"),
+  folders: async (path: string): Promise<{ path: string; parent: string | null; folders: { name: string; path: string }[] }> =>
+    (await call(`folders?path=${encodeURIComponent(path)}`)).json(),
+  inspect: (link: Pick<Link, "solver" | "template">) => ask<Inspection>("link/inspect", link),
+  caseFile: (template: string, file: string) => ask<{ text: string; numbers: [number, number][] }[]>("link/file", { template, file }),
+  runs: async (id: string): Promise<RunStatus> => (await call(`runs/${id}`)).json(),
+  act: (id: string, action: "start" | "stop" | "collect", cases: number[] = []) => send(`runs/${id}/${action}`, { cases }),
+  resultFiles: (id: string, run: number) => ask<string[]>(`runs/${id}/preview`, { case: run }),
+  preview: (id: string, run: number, output: Output) => ask<Preview>(`runs/${id}/preview`, { case: run, output }),
+  log: async (id: string, run: number) => (await call(`runs/${id}/log/${run}`)).text(),
+  example: (name: string) => ask<{ id: string }>(`example/${name}`, {}),
   figure: async (format: "pdf" | "png" | "tiff", body: BodyInit, dpi: number) =>
     new Uint8Array(await (await call(`figure/${format}?dpi=${dpi}`, { method: "POST", body })).arrayBuffer()),
   sheetWrite: async (table: { title: string; header: string[]; rows: Cell[][]; input_from: number }) =>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api.ts";
+import { renameIn } from "../link.ts";
 import { NumInput, Note } from "../ui.tsx";
 import { newGoal, type CcdKind, type Factor, type Project, type Response } from "../types.ts";
 
@@ -10,7 +11,7 @@ const kinds: [CcdKind, string, string][] = [
 ];
 
 export function Setup({ project, change, done }: { project: Project; change: (f: (p: Project) => Project) => void; done: () => void }) {
-  const [factors, setFactors] = useState<Factor[]>(project.factors);
+  const [factors, setFactors] = useState<(Factor & { from: number })[]>(project.factors.map((f, from) => ({ ...f, from })));
   const [responses, setResponses] = useState<(Response & { from: number })[]>(project.responses.map((r, from) => ({ ...r, from })));
   const [design, setDesign] = useState(project.design);
   const [error, setError] = useState("");
@@ -26,7 +27,8 @@ export function Setup({ project, change, done }: { project: Project; change: (f:
   const patch = (i: number, v: Partial<Factor>) => setFactors(factors.map((f, n) => (n === i ? { ...f, ...v } : f)));
   const save = async (confirmed = false) => {
     setError("");
-    const fs = factors.map((f) => ({ ...f, name: f.name.trim(), unit: f.unit.trim() }));
+    const named = factors.map((f) => ({ ...f, name: f.name.trim(), unit: f.unit.trim() }));
+    const fs = named.map(({ name, unit, min, max }) => ({ name, unit, min, max }));
     const rs = responses.map((r) => ({ ...r, name: r.name.trim(), unit: r.unit.trim() }));
     if (rs.some((r) => !r.name)) return setError("Every result needs a name, such as Airflow.");
     const all = [...fs, ...rs].map((v) => v.name.toLowerCase());
@@ -43,7 +45,9 @@ export function Setup({ project, change, done }: { project: Project; change: (f:
         terms: rs.map((q) => (sameCases && q.from >= 0 ? p.terms[q.from] : null)),
         goals: rs.map((q) => (q.from >= 0 ? p.goals[q.from] : newGoal())),
         fixed: sameCases ? p.fixed : fs.map(() => null),
+        ...(p.link && { link: { ...renameIn(p.link, p.factors, named), outputs: rs.map((q) => p.link!.outputs[q.from] ?? null) } }),
       }));
+      setFactors(fs.map((f, from) => ({ ...f, from })));
       setResponses(rs.map((r, from) => ({ ...r, from })));
       done();
     } catch (e) { setError((e as Error).message); }
@@ -66,7 +70,7 @@ export function Setup({ project, change, done }: { project: Project; change: (f:
               <td><button className="quiet" disabled={k <= 2} aria-label={`Remove variable ${i + 1}`} onClick={() => setFactors(factors.filter((_, n) => n !== i))}>Remove</button></td>
             </tr>))}</tbody>
         </table></div>
-        <button disabled={k >= 6} onClick={() => setFactors([...factors, { name: "", unit: "", min: NaN, max: NaN }])}>Add variable</button>
+        <button disabled={k >= 6} onClick={() => setFactors([...factors, { name: "", unit: "", min: NaN, max: NaN, from: -1 }])}>Add variable</button>
         {k >= 5 && <Note kind="warn">With {k} variables the case count grows quickly. Consider dropping weak variables first.</Note>}
       </section>
       <section>

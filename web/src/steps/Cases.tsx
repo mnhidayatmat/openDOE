@@ -50,7 +50,7 @@ export function Cases({ project: p, change }: { project: Project; change: (f: (p
 
   return (
     <>
-      <header className="lead"><h2>Run these cases</h2><p>Simulate each row, then type, paste or import the results. {done} of {p.runs.length} cases finished.</p>
+      <header className="lead"><h2>Run these cases</h2><p>Type, paste or import the results, or let openDOE run the cases in the next step. {done} of {p.runs.length} cases finished.</p>
         <progress max={p.runs.length} value={done} aria-label="Finished cases" /></header>
       <div className="bar">
         <button onClick={async () => { try { download(`${base}-cases.xlsx`, await api.sheetWrite({ title: p.name, ...caseTable(p), input_from: 2 + p.factors.length })); } catch (e) { setMessage({ kind: "error", lines: [(e as Error).message] }); } }}>Export to Excel</button>

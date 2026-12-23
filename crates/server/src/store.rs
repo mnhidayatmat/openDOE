@@ -28,7 +28,8 @@ impl Store {
                 name TEXT NOT NULL,
                 updated INTEGER NOT NULL DEFAULT (unixepoch()),
                 body TEXT NOT NULL
-            );",
+            );
+            CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         )?;
         Ok(Self(Mutex::new(conn)))
     }
@@ -64,6 +65,20 @@ impl Store {
         Ok(n > 0)
     }
 
+    pub fn setting(&self, key: &str) -> Option<String> {
+        self.conn().query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional().ok().flatten()
+    }
+
+    /// An empty value goes back to the default.
+    pub fn set(&self, key: &str, value: &str) -> rusqlite::Result<()> {
+        if value.is_empty() {
+            self.conn().execute("DELETE FROM settings WHERE key = ?1", [key])?;
+        } else {
+            self.conn().execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", [key, value])?;
+        }
+        Ok(())
+    }
+
     pub fn delete(&self, id: &str) -> rusqlite::Result<bool> {
         Ok(self.conn().execute("DELETE FROM projects WHERE id = ?1", [id])? > 0)
     }
@@ -85,6 +100,10 @@ mod tests {
         assert!(s.save(&id, &json!({"name": " ", "v": 2})).unwrap());
         assert!(s.get(&id).unwrap().unwrap().contains("\"v\":2"));
         assert_eq!(s.list().unwrap()[0].name, "Untitled study");
+        s.set("k", "v").unwrap();
+        assert_eq!(s.setting("k").as_deref(), Some("v"));
+        s.set("k", "").unwrap();
+        assert_eq!(s.setting("k"), None);
         assert!(s.delete(&id).unwrap());
         assert!(!s.save(&id, &json!({})).unwrap());
     }

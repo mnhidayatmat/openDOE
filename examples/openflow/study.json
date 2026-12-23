@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "name": "Example: duct size (openFLOW)",
+  "sample": false,
+  "factors": [
+    {
+      "name": "Duct width",
+      "unit": "m",
+      "min": 0.2,
+      "max": 0.6
+    },
+    {
+      "name": "Air speed",
+      "unit": "m/s",
+      "min": 0.05,
+      "max": 0.15
+    }
+  ],
+  "responses": [
+    {
+      "name": "Pressure drop",
+      "unit": "Pa"
+    },
+    {
+      "name": "Airflow",
+      "unit": "m\u00b3/s"
+    }
+  ],
+  "design": {
+    "kind": "faced",
+    "half": false,
+    "centers": 1,
+    "checks": 3
+  },
+  "runs": [],
+  "terms": [
+    null,
+    null
+  ],
+  "goals": [
+    {
+      "aim": "minimize",
+      "target": null,
+      "low": null,
+      "high": null,
+      "weight": 1,
+      "importance": 1,
+      "limit_min": null,
+      "limit_max": null
+    },
+    {
+      "aim": "none",
+      "target": null,
+      "low": null,
+      "high": null,
+      "weight": 1,
+      "importance": 1,
+      "limit_min": 0.02,
+      "limit_max": null
+    }
+  ],
+  "fixed": [
+    null,
+    null
+  ],
+  "link": {
+    "solver": "openflow",
+    "template": "",
+    "marks": [
+      {
+        "file": "duct.sph",
+        "line": 58,
+        "index": 0,
+        "old": "0.1",
+        "expr": "Air_speed"
+      }
+    ],
+    "run": "openflow-pre --block 30,12,12:0,0,0,2,{{Duct_width}},0.4 --out duct\nopenflow-sol --case duct.sph --no-vtk",
+    "after": "openflow-post duct.fph --average xMin PRES --flow-rate xMax > report.txt",
+    "remote": false,
+    "parallel": 1,
+    "minutes": null,
+    "outputs": [
+      {
+        "file": "report.txt",
+        "read": "text",
+        "column": 1,
+        "rows": 1,
+        "find": "average of 'PRES' on 'xMin':",
+        "convert": ""
+      },
+      {
+        "file": "report.txt",
+        "read": "text",
+        "column": 1,
+        "rows": 1,
+        "find": "through 'xMax'",
+        "convert": ""
+      }
+    ]
+  }
+}

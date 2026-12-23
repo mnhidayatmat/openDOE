@@ -1,0 +1,43 @@
+FoamFile { version 2.0; format ascii; class dictionary; object blockMeshDict; }
+
+// Upper half of a flat channel, 10 mm high, with a wall that leaves a slot open.
+// The text between double braces is filled in by openDOE for each case.
+scale 0.001;
+
+half {{Slot_opening / 2}};
+
+vertices
+(
+    (0 0 0) (20 0 0) (22 0 0) (80 0 0)
+    (0 $half 0) (20 $half 0) (22 $half 0) (80 $half 0)
+    (0 5 0) (20 5 0) (22 5 0) (80 5 0)
+    (0 0 1) (20 0 1) (22 0 1) (80 0 1)
+    (0 $half 1) (20 $half 1) (22 $half 1) (80 $half 1)
+    (0 5 1) (20 5 1) (22 5 1) (80 5 1)
+);
+
+blocks
+(
+    hex (0 1 5 4 12 13 17 16) (40 14 1) simpleGrading (0.3 1 1)
+    hex (1 2 6 5 13 14 18 17) (8 14 1) simpleGrading (1 1 1)
+    hex (2 3 7 6 14 15 19 18) (80 14 1) simpleGrading (4 1 1)
+    hex (4 5 9 8 16 17 21 20) (40 14 1) simpleGrading (0.3 1 1)
+    hex (6 7 11 10 18 19 23 22) (80 14 1) simpleGrading (4 1 1)
+);
+
+boundary
+(
+    inlet { type patch; faces ((0 4 16 12) (4 8 20 16)); }
+    outlet { type patch; faces ((3 15 19 7) (7 19 23 11)); }
+    middle { type symmetryPlane; faces ((0 12 13 1) (1 13 14 2) (2 14 15 3)); }
+    walls { type wall; faces ((8 9 21 20) (10 11 23 22) (5 17 21 9) (6 10 22 18) (5 6 18 17)); }
+    sides
+    {
+        type empty;
+        faces
+        (
+            (0 1 5 4) (1 2 6 5) (2 3 7 6) (4 5 9 8) (6 7 11 10)
+            (12 16 17 13) (13 17 18 14) (14 18 19 15) (16 20 21 17) (18 22 23 19)
+        );
+    }
+);

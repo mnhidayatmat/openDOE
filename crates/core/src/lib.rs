@@ -1,4 +1,5 @@
 pub mod doe;
+pub mod expr;
 pub mod model;
 pub mod optimize;
 

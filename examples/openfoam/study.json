@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "name": "Example: slot in a channel (OpenFOAM)",
+  "sample": false,
+  "factors": [
+    {
+      "name": "Slot opening",
+      "unit": "mm",
+      "min": 3,
+      "max": 7
+    },
+    {
+      "name": "Inlet speed",
+      "unit": "m/s",
+      "min": 0.1,
+      "max": 0.2
+    }
+  ],
+  "responses": [
+    {
+      "name": "Pressure drop",
+      "unit": "Pa"
+    },
+    {
+      "name": "Peak speed",
+      "unit": "m/s"
+    }
+  ],
+  "design": {
+    "kind": "faced",
+    "half": false,
+    "centers": 1,
+    "checks": 3
+  },
+  "runs": [],
+  "terms": [
+    null,
+    null
+  ],
+  "goals": [
+    {
+      "aim": "minimize",
+      "target": null,
+      "low": null,
+      "high": null,
+      "weight": 1,
+      "importance": 1,
+      "limit_min": null,
+      "limit_max": null
+    },
+    {
+      "aim": "none",
+      "target": null,
+      "low": null,
+      "high": null,
+      "weight": 1,
+      "importance": 1,
+      "limit_min": 0.4,
+      "limit_max": null
+    }
+  ],
+  "fixed": [
+    null,
+    null
+  ],
+  "link": {
+    "solver": "openfoam",
+    "template": "",
+    "marks": [
+      {
+        "file": "0/U",
+        "line": 10,
+        "index": 0,
+        "old": "0.1",
+        "expr": "Inlet_speed"
+      }
+    ],
+    "run": "blockMesh\nsimpleFoam",
+    "after": "",
+    "remote": false,
+    "parallel": 1,
+    "minutes": null,
+    "outputs": [
+      {
+        "file": "postProcessing/inletPressure/*/surfaceFieldValue.dat",
+        "read": "table",
+        "column": 2,
+        "rows": 1,
+        "find": "",
+        "convert": "value * 1.2"
+      },
+      {
+        "file": "postProcessing/peakSpeed/*/volFieldValue.dat",
+        "read": "table",
+        "column": 2,
+        "rows": 1,
+        "find": "",
+        "convert": ""
+      }
+    ]
+  }
+}

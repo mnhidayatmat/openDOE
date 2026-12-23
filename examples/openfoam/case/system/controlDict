@@ -1,0 +1,44 @@
+FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }
+
+application     simpleFoam;
+startFrom       startTime;
+startTime       0;
+stopAt          endTime;
+endTime         2000;
+deltaT          1;
+writeControl    timeStep;
+writeInterval   2000;
+
+functions
+{
+    inletPressure
+    {
+        type            surfaceFieldValue;
+        libs            (fieldFunctionObjects);
+        writeControl    timeStep;
+        writeFields     false;
+        log             false;
+        regionType      patch;
+        name            inlet;
+        operation       areaAverage;
+        fields          (p);
+    }
+    speed
+    {
+        type            mag;
+        libs            (fieldFunctionObjects);
+        field           U;
+        writeControl    none;
+    }
+    peakSpeed
+    {
+        type            volFieldValue;
+        libs            (fieldFunctionObjects);
+        writeControl    timeStep;
+        writeFields     false;
+        log             false;
+        regionType      all;
+        operation       max;
+        fields          (mag(U));
+    }
+}

@@ -1,18 +1,22 @@
 mod figure;
+mod link;
+mod runner;
 mod sheet;
 mod store;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
-use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::extract::{DefaultBodyLimit, FromRef, Path, Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use link::Link;
 use opendoe_core::doe::{Design, DesignSpec, ccd};
 use opendoe_core::model::{Fit, Observation, Term, fit, reduce};
 use opendoe_core::optimize::{Goal, Optimum, Problem, Solution};
 use opendoe_core::{Factor, check_factors};
+use runner::{Plan, Programs, Runner};
 use rust_embed::RustEmbed;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -24,6 +28,21 @@ use store::Store;
 #[folder = "../../web/dist"]
 #[allow_missing = true]
 struct Web;
+
+#[derive(RustEmbed)]
+#[folder = "../../examples"]
+struct Examples;
+
+#[derive(Clone)]
+struct App {
+    store: Arc<Store>,
+    runner: Arc<Runner>,
+}
+impl FromRef<App> for Arc<Store> {
+    fn from_ref(a: &App) -> Self {
+        a.store.clone()
+    }
+}
 
 struct Failure(StatusCode, String);
 
@@ -261,8 +280,158 @@ async fn load(State(s): Db, Path(id): Path<String>) -> Reply<Response> {
 async fn save(State(s): Db, Path(id): Path<String>, Json(body): Json<Value>) -> Reply<StatusCode> {
     if s.save(&id, &body)? { Ok(StatusCode::NO_CONTENT) } else { Err(missing()) }
 }
-async fn remove(State(s): Db, Path(id): Path<String>) -> Reply<StatusCode> {
-    if s.delete(&id)? { Ok(StatusCode::NO_CONTENT) } else { Err(missing()) }
+async fn remove(State(a): State<App>, Path(id): Path<String>) -> Reply<StatusCode> {
+    a.runner.stop(Some(&id));
+    if a.store.delete(&id)? { Ok(StatusCode::NO_CONTENT) } else { Err(missing()) }
+}
+
+const PATHS: [&str; 4] = ["openfoam", "openflow", "scflow", "runs"];
+
+async fn solvers(State(s): Db) -> Reply<Json<Value>> {
+    heavy(move || {
+        let p = Programs::find(&s);
+        let set: Vec<_> = PATHS.iter().map(|k| (k.to_string(), json!(s.setting(k)))).collect();
+        Ok(Json(json!({
+            "openfoam": p.openfoam, "openflow": p.openflow, "scflow": p.scflow, "runs": runner::runs_root(&s),
+            "set": set.into_iter().collect::<serde_json::Map<_, _>>(),
+        })))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct Setting {
+    key: String,
+    value: String,
+}
+
+async fn set_solver(State(s): Db, Json(r): Json<Setting>) -> Reply<StatusCode> {
+    heavy(move || {
+        let value = if r.value.trim().is_empty() { String::new() } else { runner::resolve(&r.key, &r.value)? };
+        s.set(&r.key, &value).map_err(|_| "The setting could not be saved.".to_string())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct FolderQuery {
+    #[serde(default)]
+    path: String,
+}
+
+async fn folders(Query(q): Query<FolderQuery>) -> Reply<Json<Value>> {
+    heavy(move || {
+        let path = if q.path.trim().is_empty() { dirs::home_dir().unwrap_or_default() } else { PathBuf::from(q.path.trim()) };
+        let list = std::fs::read_dir(&path).map_err(|_| format!("{} could not be opened.", path.display()))?;
+        let mut names: Vec<String> = Vec::new();
+        for e in list.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !name.starts_with('.') && e.path().is_dir() {
+                names.push(name);
+            }
+        }
+        names.sort_by_key(|n| n.to_lowercase());
+        let paths: Vec<_> = names.iter().map(|n| json!({ "name": n, "path": path.join(n) })).collect();
+        Ok(Json(json!({ "path": path, "parent": path.parent(), "folders": paths })))
+    })
+    .await
+}
+
+async fn inspect(Json(l): Json<Link>) -> Reply<Response> {
+    heavy(move || Ok(Json(l.inspect()?).into_response())).await
+}
+
+#[derive(Deserialize)]
+struct FileRequest {
+    template: String,
+    file: String,
+}
+async fn show(Json(r): Json<FileRequest>) -> Reply<Response> {
+    heavy(move || Ok(Json(link::show(std::path::Path::new(&r.template), &r.file)?).into_response())).await
+}
+
+/// The folder of one case of a study.
+fn case_dir(s: &Store, id: &str, case: usize) -> Result<(Plan, PathBuf), String> {
+    let plan = Plan::load(s, id)?;
+    let dir = runner::case_dir(&runner::study_dir(s, &plan, id), case);
+    Ok((plan, dir))
+}
+
+#[derive(Deserialize)]
+struct PreviewRequest {
+    case: usize,
+    output: Option<link::Output>,
+}
+/// Without an output it lists the result files.
+async fn preview(State(s): Db, Path(id): Path<String>, Json(r): Json<PreviewRequest>) -> Reply<Response> {
+    heavy(move || {
+        let (plan, dir) = case_dir(&s, &id, r.case)?;
+        Ok(match r.output {
+            None => Json(link::result_files(&dir)).into_response(),
+            Some(o) => Json(link::preview(plan.link()?, &dir, &o)?).into_response(),
+        })
+    })
+    .await
+}
+
+async fn runs(State(a): State<App>, Path(id): Path<String>) -> Reply<Json<Value>> {
+    heavy(move || {
+        let (dir, cases, problem) = a.runner.status(&a.store, &id)?;
+        Ok(Json(json!({ "dir": dir, "cases": cases, "problem": problem })))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct Cases {
+    #[serde(default)]
+    cases: Vec<usize>,
+}
+async fn run_action(State(a): State<App>, Path((id, action)): Path<(String, String)>, Json(r): Json<Cases>) -> Reply<StatusCode> {
+    heavy(move || match action.as_str() {
+        "start" => a.runner.start(&a.store, &id, &r.cases, false),
+        "collect" => a.runner.start(&a.store, &id, &r.cases, true),
+        "stop" => {
+            a.runner.stop(Some(&id));
+            Ok(())
+        }
+        _ => Err("Unknown action.".into()),
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn log(State(s): Db, Path((id, case)): Path<(String, usize)>) -> Reply<String> {
+    heavy(move || Ok(runner::log_tail(&case_dir(&s, &id, case)?.1, 60_000))).await
+}
+
+/// Copies a small ready-made case next to the simulations and makes a study that uses it.
+async fn example(State(s): Db, Path(name): Path<String>) -> Reply<Json<Value>> {
+    heavy(move || {
+        let study = Examples::get(&format!("{name}/study.json")).ok_or("Unknown example.")?;
+        let mut body: Value = serde_json::from_slice(&study.data).map_err(|e| e.to_string())?;
+        let dir = runner::runs_root(&s).join("examples").join(&name);
+        let prefix = format!("{name}/case/");
+        for f in Examples::iter().filter(|f| f.starts_with(&prefix)) {
+            let to = dir.join(&f[prefix.len()..]);
+            // The user may have changed the copy.
+            if let (false, Some(data), Some(parent)) = (to.exists(), Examples::get(&f), to.parent()) {
+                std::fs::create_dir_all(parent).and_then(|()| std::fs::write(&to, data.data)).map_err(|e| format!("The example could not be copied: {e}"))?;
+            }
+        }
+        body["link"]["template"] = json!(dir);
+        let factors: Vec<Factor> = serde_json::from_value(body["factors"].clone()).map_err(|e| e.to_string())?;
+        let design: DesignSpec = serde_json::from_value(body["design"].clone()).map_err(|e| e.to_string())?;
+        let empty: Vec<Option<f64>> = vec![None; body["responses"].as_array().map_or(0, Vec::len)];
+        let mut runs = serde_json::to_value(ccd(&factors, &design)?.runs).map_err(|e| e.to_string())?;
+        for r in runs.as_array_mut().into_iter().flatten() {
+            r["y"] = json!(empty);
+        }
+        body["runs"] = runs;
+        Ok(Json(json!({ "id": s.create(&body).map_err(|e| e.to_string())? })))
+    })
+    .await
 }
 
 async fn page(uri: Uri) -> Response {
@@ -281,18 +450,19 @@ async fn page(uri: Uri) -> Response {
     }
 }
 
-/// Refuses requests under another host name, so other websites can't reach the studies through the browser.
+/// Refuses requests under another host name or from another website, because openDOE can read files and start programs.
 async fn local_only(headers: HeaderMap, req: Request, next: Next) -> Response {
-    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
-    let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
-    if matches!(name, "localhost" | "127.0.0.1") {
+    let local = |host: &str| matches!(host.rsplit_once(':').map_or(host, |(n, _)| n), "localhost" | "127.0.0.1");
+    let text = |h| headers.get(h).map(|v: &HeaderValue| v.to_str().unwrap_or(""));
+    let origin = text(header::ORIGIN).is_none_or(|o| o.strip_prefix("http://").is_some_and(local));
+    if origin && local(text(header::HOST).unwrap_or("")) {
         next.run(req).await
     } else {
         StatusCode::FORBIDDEN.into_response()
     }
 }
 
-fn app(store: Store) -> Router {
+fn app(state: App) -> Router {
     Router::new()
         .route("/api/projects", get(list).post(create))
         .route("/api/projects/{id}", get(load).put(save).delete(remove))
@@ -305,10 +475,19 @@ fn app(store: Store) -> Router {
         .route("/api/figure/{format}", post(convert))
         .route("/api/sheet/write", post(sheet_write))
         .route("/api/sheet/read", post(sheet_read))
+        .route("/api/solvers", get(solvers).put(set_solver))
+        .route("/api/folders", get(folders))
+        .route("/api/link/inspect", post(inspect))
+        .route("/api/link/file", post(show))
+        .route("/api/runs/{id}", get(runs))
+        .route("/api/runs/{id}/preview", post(preview))
+        .route("/api/runs/{id}/log/{case}", get(log))
+        .route("/api/runs/{id}/{action}", post(run_action))
+        .route("/api/example/{name}", post(example))
         .fallback(page)
         .layer(DefaultBodyLimit::max(200 * 1024 * 1024))
         .layer(middleware::from_fn(local_only))
-        .with_state(Arc::new(store))
+        .with_state(state)
 }
 
 #[tokio::main]
@@ -321,6 +500,29 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     println!("openDOE is running at http://localhost:{port}");
     println!("Studies are saved in {}", db.display());
-    axum::serve(listener, app(Store::open(&db)?)).await?;
+    let state = App { store: Arc::new(Store::open(&db)?), runner: Arc::default() };
+    let runner = state.runner.clone();
+    tokio::select! {
+        r = axum::serve(listener, app(state)) => r?,
+        () = asked_to_close() => {}
+    }
+    runner.stop(None);
+    for _ in 0..50 {
+        if !runner.busy() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
     Ok(())
+}
+
+async fn asked_to_close() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let Ok(mut term) = signal(SignalKind::terminate()) else { return };
+        tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term.recv() => {} }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
 }

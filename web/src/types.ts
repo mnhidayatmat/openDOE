@@ -4,7 +4,7 @@ export interface Response { name: string; unit: string }
 export type CcdKind = "faced" | "circumscribed" | "inscribed";
 export interface DesignSpec { kind: CcdKind; half: boolean; centers: number; checks: number }
 export type RunKind = "corner" | "axial" | "center" | "check" | "added" | "confirm";
-export interface Run { kind: RunKind; fit: boolean; x: number[]; y: (number | null)[] }
+export interface Run { kind: RunKind; fit: boolean; x: number[]; y: (number | null)[]; /** Simulation that the results came from. */ sim?: string }
 export type Aim = "maximize" | "minimize" | "target" | "none";
 export interface Goal {
   aim: Aim; target: number | null; low: number | null; high: number | null;
@@ -14,7 +14,26 @@ export interface Project {
   version: 1; name: string; sample: boolean;
   factors: Factor[]; responses: Response[]; design: DesignSpec; runs: Run[];
   terms: (Term[] | null)[]; goals: Goal[]; fixed: (number | null)[];
+  link?: Link;
 }
+
+export type Solver = "openfoam" | "openflow" | "scflow";
+export interface Mark { file: string; line: number; index: number; old: string; expr: string }
+export interface Output { file: string; read: "table" | "text"; column: number; rows: number; find: string; convert: string }
+export interface Link {
+  solver: Solver; template: string; marks: Mark[]; run: string; after: string;
+  remote: boolean; parallel: number; minutes: number | null; outputs: (Output | null)[];
+}
+export interface CaseStatus {
+  state: "none" | "queued" | "running" | "reading" | "prepared" | "done" | "failed" | "stopped";
+  started: number; finished: number; message: string | null; warnings: string[]; y: (number | null)[]; outdated: boolean; stamp: string;
+}
+export interface RunStatus { dir: string; cases: CaseStatus[]; problem: string | null }
+export interface Inspection { problem: string | null; files: string[]; formulas: [string, string[]][]; run: string; after: string }
+export interface Preview {
+  file: string; header: string | null; columns: [number | null, string, string | null][]; rows: number; tail: string; value: number | null; problem: string | null;
+}
+export type Places = Record<Solver, string | null> & { runs: string; set: Record<string, string | null> }
 
 export interface Coefficient { term: Term; coded: number; se: number | null; t: number | null; p: number | null }
 export interface AnovaRow { source: string; term: Term | null; ss: number; df: number; ms: number | null; f: number | null; p: number | null }
