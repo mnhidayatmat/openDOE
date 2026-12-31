@@ -233,3 +233,34 @@ At the top of the step, one summary sentence: *"openDOE will copy duct, set the 
 | 6 | Idea 6: small fixes | Small | Polish |
 
 Ideas 1 and 2 are solver-specific parsers behind the existing `Link` and `Output` types, so OpenFOAM keeps working as it does now. It can get the same treatment later, for example a settings table from `0/U` boundary entries and measurements from `postProcessing` function objects.
+
+## Part 3. From screening to a response surface
+
+The 5 cases above are a two-level factorial with a centre case. Their straight-line equation fitted its own cases (R² 0.9950) but predicted badly (predicted R² 0.5915), because pressure drop rises with the square of the speed.
+
+In **Variables**, the method was changed to a face-centred central composite design (CCD) with 2 check cases. openDOE kept the 5 finished results as cases 1 to 5, because the new table repeats them, and added 6 cases. **Run the other 6 cases (about 13 min)** ran only those.
+
+| Case | Type | Inlet speed (m/s) | Turbulence intensity (%) | Pressure drop (Pa) |
+|---|---|---|---|---|
+| 1 | Corner | 0.5 | 2 | 0.1214 |
+| 2 | Corner | 1.5 | 2 | 0.6553 |
+| 3 | Corner | 0.5 | 10 | 0.1251 |
+| 4 | Corner | 1.5 | 10 | 0.6936 |
+| 5 | Centre | 1 | 6 | 0.3550 |
+| 6 | Axial | 0.5 | 6 | 0.1230 |
+| 7 | Axial | 1.5 | 6 | 0.6743 |
+| 8 | Axial | 1 | 2 | 0.3469 |
+| 9 | Axial | 1 | 10 | 0.3640 |
+| 10 | Check | 1.1 | 7.78 | 0.4172 |
+| 11 | Check | 0.9 | 4.22 | 0.2979 |
+
+| | 5 cases, 4 terms | 9 cases + 2 checks, full quadratic |
+|---|---|---|
+| R² | 0.9950 | 1.0000 |
+| Adjusted R² | 0.9799 | 1.0000 |
+| Predicted R² | 0.5915 (weak fit) | 0.9999 (good fit) |
+| Check error | – | 0.00019 Pa |
+
+In coded units the equation is: pressure drop = 0.3551 + 0.2756·A + 0.0099·B + 0.0086·A·B + 0.0435·A² + 0.0003·B², where A is the inlet speed and B the turbulence intensity. The speed and its square decide the result; turbulence intensity adds about 0.01 Pa across its range, and its square doesn't matter (p = 0.78).
+
+[`../model-guide.html`](../model-guide.html) explains how these numbers are worked out, for readers new to response surfaces.

@@ -97,6 +97,7 @@ cd web && npm test
 - `web`: React interface and Plotly figures
 - `packaging`: macOS app and Windows installer
 - `examples`: OpenFOAM and openFLOW example cases, included in the program
+- `docs`: how the scFLOW link was tested and simplified, and a beginner's guide to how the model and its R² values are worked out (`model-guide.html`, open it in a browser)
 
 ## Not included yet
 

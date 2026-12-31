@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How openDOE Fits a Model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column with wide figure panels, numbered steps down the page like a lab procedure */
+:root {
+  --bg: #f6f8f8; --panel: #ffffff; --fg: #18292b; --muted: #5a6c6e; --line: #d5dfdf;
+  --accent: #0d6e6c; --accent-soft: #e0efee; --warm: #b8611a; --warm-soft: #f7e9dc; --bad: #b3362c; --good: #2f7d3a;
+  --display: "Archivo", "Segoe UI", system-ui, sans-serif;
+  --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1819; --panel: #162324; --fg: #e2ecec; --muted: #9bb0b1; --line: #2a3b3c;
+  --accent: #4fc2bd; --accent-soft: #173836; --warm: #e59a55; --warm-soft: #3a2a1c; --bad: #ef7b70; --good: #7ccf86; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1819; --panel: #162324; --fg: #e2ecec; --muted: #9bb0b1; --line: #2a3b3c;
+  --accent: #4fc2bd; --accent-soft: #173836; --warm: #e59a55; --warm-soft: #3a2a1c; --bad: #ef7b70; --good: #7ccf86; color-scheme: dark }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 18px/1.6 var(--body); }
+main { max-width: 880px; margin: 0 auto; padding-inline: 20px; padding-block: 48px 80px; display: grid; gap: 56px }
+h1, h2, h3 { font-family: var(--display); line-height: 1.15; text-wrap: balance; margin: 0 }
+h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 800; letter-spacing: -0.01em }
+h2 { font-size: 1.6rem; font-weight: 700; display: flex; gap: 14px; align-items: baseline }
+h2 .n { font-family: var(--mono); font-size: 0.95rem; color: var(--accent); font-weight: 600 }
+h3 { font-size: 1.1rem; font-weight: 700 }
+p { margin: 0; max-width: 66ch }
+section { display: grid; gap: 18px }
+.lead { font-size: 1.2rem; color: var(--muted) }
+.eyebrow { font: 600 0.8rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent) }
+.hero { display: grid; gap: 16px }
+.flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font: 600 0.9rem var(--display) }
+.flow span { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel) }
+.flow span.on { background: var(--accent); color: var(--bg); border-color: var(--accent) }
+.flow i { color: var(--muted); font-style: normal }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 14px; min-width: 0 }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; align-items: start }
+.two > * { min-width: 0 }
+.scroll { overflow-x: auto }
+table { border-collapse: collapse; font-size: 0.95rem; width: 100%; font-variant-numeric: tabular-nums }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap }
+th { font: 600 0.8rem var(--display); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em }
+th:first-child, td:first-child { text-align: left }
+td.mono, .mono { font-family: var(--mono); font-size: 0.9em }
+.formula { font-family: var(--mono); font-size: 1rem; background: var(--accent-soft); border-radius: 8px; padding: 14px 16px; overflow-x: auto; white-space: nowrap }
+.formula b { color: var(--accent) }
+.note { border-left: 3px solid var(--warm); background: var(--warm-soft); padding: 12px 16px; border-radius: 0 8px 8px 0 }
+.yours { border-left-color: var(--accent); background: var(--accent-soft) }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-wrap: wrap }
+.seg button { font: 600 0.9rem var(--body); padding: 8px 14px; border: 0; background: var(--panel); color: var(--fg); cursor: pointer }
+.seg button + button { border-left: 1px solid var(--line) }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg) }
+button:focus-visible { outline: 3px solid var(--warm); outline-offset: 2px }
+svg { display: block; width: 100%; height: auto; max-width: 100% }
+svg text { font-family: var(--body); fill: var(--muted); font-size: 13px }
+svg .lbl { fill: var(--fg); font-weight: 600 }
+.legend { display: flex; flex-wrap: wrap; gap: 14px 22px; font-size: 0.92rem; color: var(--muted) }
+.legend span { display: inline-flex; gap: 8px; align-items: center }
+.dot { width: 13px; height: 13px; border-radius: 50%; display: inline-block }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: var(--panel) }
+.stat dt { font: 600 0.8rem var(--display); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em }
+.stat dd { margin: 4px 0 0; font: 600 1.5rem var(--mono) }
+.stat small { color: var(--muted); font-size: 0.85rem }
+.tag { font: 600 0.75rem var(--display); padding: 2px 8px; border-radius: 999px; letter-spacing: 0.03em }
+.tag.bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad) }
+.tag.warn { background: var(--warm-soft); color: var(--warm) }
+.tag.good { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good) }
+ul, ol { margin: 0; padding-left: 1.3em; max-width: 66ch }
+li + li { margin-top: 6px }
+.cases { display: flex; flex-wrap: wrap; gap: 8px }
+.cases button { font: 600 0.95rem var(--mono); width: 44px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer }
+.cases button[aria-pressed="true"] { background: var(--warm); border-color: var(--warm); color: var(--bg) }
+#looText { min-height: 4.8em }
+@media (prefers-reduced-motion: no-preference) { svg circle, svg rect { transition: cx .35s, cy .35s, x .35s, y .35s } }
+</style>
+</head>
+<body>
+
+<main>
+  <header class="hero">
+    <div class="eyebrow">openDOE · beginner's guide</div>
+    <h1>From simulations to an equation</h1>
+    <p class="lead">openDOE runs a few planned simulations and fits a simple equation through their results. Then it scores how much you can trust that equation. This guide walks through every step using your scFLOW duct study, so the numbers match what you see in the Model step.</p>
+    <div class="flow" aria-label="The process">
+      <span>Variables</span><i>→</i><span>Cases</span><i>→</i><span>Simulate</span><i>→</i><span class="on">Fit the equation</span><i>→</i><span class="on">Judge the fit</span>
+    </div>
+  </header>
+
+  <section>
+    <h2><span class="n">1</span>Variables become −1, 0 and +1</h2>
+    <p>Each variable has a minimum and a maximum. openDOE rescales them so the minimum is <b>−1</b>, the middle is <b>0</b> and the maximum is <b>+1</b>. These are called <em>coded units</em>. They put every variable on the same scale, so a speed in m/s and an intensity in % can be compared fairly.</p>
+    <div class="formula">coded = (value − centre) ÷ half-range</div>
+    <div class="panel scroll">
+      <table>
+        <thead><tr><th>Variable</th><th>Minimum (−1)</th><th>Centre (0)</th><th>Maximum (+1)</th><th>Half-range</th></tr></thead>
+        <tbody>
+          <tr><td>A · Inlet speed</td><td>0.5 m/s</td><td>1 m/s</td><td>1.5 m/s</td><td>0.5 m/s</td></tr>
+          <tr><td>B · Turbulence intensity</td><td>2 %</td><td>6 %</td><td>10 %</td><td>4 %</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Example: an inlet speed of 1.25 m/s is (1.25 − 1) ÷ 0.5 = <b>+0.5</b>.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Cases: where to simulate</h2>
+    <p>A design method chooses the cases. The <b>central composite design (CCD)</b> is the usual choice for finding an optimum. With 2 variables it uses three kinds of point.</p>
+    <ul>
+      <li><b>Corners</b> (4): every mix of low and high. They show the straight-line effects and how the variables work together.</li>
+      <li><b>Axial or star points</b> (4): one variable moves out along its axis while the other stays at its centre. They show <em>curvature</em>, meaning whether the result bends.</li>
+      <li><b>Centre</b> (1): everything in the middle. A simulation gives the same answer each time, so one is enough.</li>
+    </ul>
+    <div class="panel">
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+        <div class="seg" role="group" aria-label="CCD kind">
+          <button id="k-faced" aria-pressed="true" data-k="faced">Faced</button>
+          <button id="k-circ" aria-pressed="false" data-k="circ">Circumscribed</button>
+          <button id="k-insc" aria-pressed="false" data-k="insc">Inscribed</button>
+        </div>
+        <label style="font-size:.95rem;display:flex;gap:8px;align-items:center"><input type="checkbox" id="showChecks" checked> Show check cases</label>
+      </div>
+      <svg id="ccd" viewBox="0 0 520 440" role="img" aria-label="Central composite design for inlet speed and turbulence intensity"></svg>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--accent)"></span>Corner</span>
+        <span><span class="dot" style="background:var(--warm)"></span>Axial (star)</span>
+        <span><span class="dot" style="background:var(--fg)"></span>Centre</span>
+        <span><span class="dot" style="border:2px dashed var(--muted)"></span>Check case (not in the fit)</span>
+        <span><span class="dot" style="box-shadow:0 0 0 3px var(--accent-soft), 0 0 0 5px var(--accent)"></span>Already simulated in your duct study</span>
+      </div>
+      <p id="kindText" style="font-size:.98rem"></p>
+    </div>
+    <div class="note yours"><b>Your duct study</b> used the two-level factorial, which is only the 4 corners and the centre (ringed above). It has no axial points, so it cannot see curvature. Switching to a faced CCD adds just the 4 axial points. openDOE keeps your 5 finished results, because the CCD repeats those cases.</div>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>The equation and how many cases it needs</h2>
+    <p>openDOE fits a <b>quadratic equation</b> in coded units. With two variables it has six terms, and each term has a coefficient (b) to find:</p>
+    <div class="formula">y = <b>b₀</b> + <b>b₁</b>·A + <b>b₂</b>·B + <b>b₁₂</b>·A·B + <b>b₁₁</b>·A² + <b>b₂₂</b>·B²</div>
+    <div class="panel scroll">
+      <table>
+        <thead><tr><th>Term</th><th style="text-align:left">What it describes</th><th style="text-align:left">Cases that reveal it</th></tr></thead>
+        <tbody>
+          <tr><td>b₀</td><td style="text-align:left">The result at the centre</td><td style="text-align:left">Any</td></tr>
+          <tr><td>b₁·A, b₂·B</td><td style="text-align:left">Straight-line effect of each variable</td><td style="text-align:left">Corners</td></tr>
+          <tr><td>b₁₂·A·B</td><td style="text-align:left">Interaction: the effect of A depends on B</td><td style="text-align:left">Corners</td></tr>
+          <tr><td>b₁₁·A², b₂₂·B²</td><td style="text-align:left">Curvature: the result bends up or down</td><td style="text-align:left">Axial points and centre</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>A straight line needs at least 2 points. In the same way, an equation with 6 unknown coefficients needs <b>at least 6 cases</b>, and a few more to judge it. That is why your 5-case study could not fit the full equation. openDOE now offers the 4-term version (no A², B²) instead.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>Fitting: least squares</h2>
+    <p>No smooth equation passes exactly through every result. openDOE picks the coefficients that make the <b>sum of the squared misses as small as possible</b>. Each miss, simulated minus predicted, is called a <em>residual</em>. Here is the 4-term fit to your 5 duct results:</p>
+    <div class="formula">Pressure drop = <b>0.3901</b> + <b>0.2756</b>·A + <b>0.0105</b>·B + <b>0.0086</b>·A·B</div>
+    <p style="font-size:.98rem;color:var(--muted)">Read it in coded units: going from centre to maximum speed (A = +1) adds 0.276 Pa. Turbulence intensity barely matters (0.011 Pa).</p>
+    <div class="two">
+      <div class="panel scroll">
+        <table>
+          <thead><tr><th>Case</th><th>A</th><th>B</th><th>Simulated</th><th>Predicted</th><th>Residual</th></tr></thead>
+          <tbody id="fitRows"></tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <h3>Predicted against simulated</h3>
+        <svg id="pva" viewBox="0 0 320 300" role="img" aria-label="Predicted against simulated pressure drop"></svg>
+        <p style="font-size:.92rem;color:var(--muted)">Points on the diagonal are predicted perfectly. Case 5, the centre, sits furthest off the line.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span>R²: how well it fits its own cases</h2>
+    <p>Start with how much the results vary around their average. That is the <b>total sum of squares</b>. Then measure how much variation the equation fails to explain, which is the sum of squared residuals.</p>
+    <div class="formula">R² = 1 − SS<sub>residual</sub> ÷ SS<sub>total</sub> = 1 − 0.001539 ÷ 0.30614 = <b>0.9950</b></div>
+    <div class="panel">
+      <svg id="ssbars" viewBox="0 0 640 130" role="img" aria-label="Total and residual sum of squares"></svg>
+      <p style="font-size:.95rem">The equation explains 99.5 % of the variation. That sounds excellent, but R² only asks how close the equation passes to the cases it was built from. Adding terms always raises it, even useless ones. So it can't tell you on its own whether the equation predicts new designs.</p>
+    </div>
+    <p class="mono" style="font-size:.88rem;color:var(--muted)">SS<sub>total</sub> = Σ (simulated − average)², average = 0.3901 Pa &nbsp;·&nbsp; SS<sub>residual</sub> = Σ residual²</p>
+  </section>
+
+  <section>
+    <h2><span class="n">6</span>Adjusted R²: a penalty for each term</h2>
+    <p>Adjusted R² divides each sum of squares by its <em>degrees of freedom</em>, which roughly means how many cases are left over. With n cases and p coefficients (including b₀), the residual has n − p spare cases.</p>
+    <div class="formula">Adjusted R² = 1 − [SS<sub>res</sub> ÷ (n − p)] ÷ [SS<sub>total</sub> ÷ (n − 1)] = 1 − [0.001539 ÷ 1] ÷ [0.30614 ÷ 4] = <b>0.9799</b></div>
+    <p>Your fit has n = 5 cases and p = 4 coefficients, so only <b>1 spare case</b>. A useless extra term would make adjusted R² fall rather than rise. When R² and adjusted R² are far apart, the equation has more terms than the data supports.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">7</span>Predicted R²: hide one case, predict it</h2>
+    <p>This is the most honest of the three numbers. openDOE leaves each case out in turn, fits the equation to the others, and predicts the case it left out. The squared misses add up to <b>PRESS</b>, the prediction error sum of squares.</p>
+    <div class="formula">Predicted R² = 1 − PRESS ÷ SS<sub>total</sub> = 1 − 0.12505 ÷ 0.30614 = <b>0.5915</b></div>
+    <div class="panel">
+      <h3>Try it: choose a case to leave out</h3>
+      <div class="cases" role="group" aria-label="Case to leave out" id="looButtons"></div>
+      <div class="two">
+        <svg id="looSquare" viewBox="0 0 260 240" role="img" aria-label="Cases used for the refit"></svg>
+        <svg id="looBars" viewBox="0 0 320 240" role="img" aria-label="Simulated against predicted for the left-out case"></svg>
+      </div>
+      <p id="looText"></p>
+    </div>
+    <p>When a corner is left out, the remaining 4 cases are just enough for 4 coefficients. The equation then has nothing to check itself against, and it misses the hidden corner badly, by up to 0.18 Pa. That is why predicted R² is only 0.59 while R² is 0.995. Too few cases makes the fit fragile.</p>
+    <p style="font-size:.92rem;color:var(--muted)">openDOE doesn't really refit 5 times. It uses an exact shortcut: the left-out miss = residual ÷ (1 − h), where h is the case's <em>leverage</em> (how much that case pulls the fit towards itself). Each corner here has h = 0.95, so it nearly controls its own prediction.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">8</span>Check error: test on cases the fit never saw</h2>
+    <p><b>Check cases</b> are extra simulations at random points inside your limits (the dashed markers in step 2). openDOE leaves them out of the fit and compares the equation's prediction with the simulation. The <b>check error</b> is the typical miss, the root mean square, in the result's own unit.</p>
+    <div class="formula">Check error = √( Σ (simulated − predicted)² ÷ number of check cases )</div>
+    <div class="panel scroll">
+      <table>
+        <thead><tr><th>Check case</th><th>Inlet speed</th><th>Turbulence</th><th>Predicted</th><th>Simulated*</th><th>Miss</th></tr></thead>
+        <tbody>
+          <tr><td>C1</td><td>0.75 m/s</td><td>4 %</td><td class="mono">0.2492</td><td class="mono">0.2200</td><td class="mono">−0.0292</td></tr>
+          <tr><td>C2</td><td>1.25 m/s</td><td>8 %</td><td class="mono">0.5354</td><td class="mono">0.5100</td><td class="mono">−0.0254</td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:.88rem;color:var(--muted)">* Made-up simulated values to show the arithmetic. Your duct study has no check cases yet.</p>
+    </div>
+    <div class="formula">√( (0.0292² + 0.0254²) ÷ 2 ) = <b>0.027 Pa</b> &nbsp;·&nbsp; 0.027 ÷ (0.694 − 0.121) = <b>4.8 % of the result range</b></div>
+    <p>Predicted R² reuses the fit's own cases. Check cases are a separate test, which makes them the best evidence that the equation works between the cases too. Two to four check cases are usually enough.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">9</span>How openDOE gives its verdict</h2>
+    <p>The message at the top of the Model step comes from predicted R² and from the check error as a share of the result range:</p>
+    <div class="panel scroll">
+      <table>
+        <thead><tr><th>Verdict</th><th>Predicted R²</th><th>Check error ÷ range</th><th style="text-align:left">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><span class="tag good">Good fit</span></td><td>0.9 or more</td><td>10 % or less</td><td style="text-align:left">Trust the optimum, then confirm it with one simulation</td></tr>
+          <tr><td><span class="tag warn">Fair fit</span></td><td>0.7 to 0.9</td><td>10 to 20 %</td><td style="text-align:left">Good for trends, so check any optimum carefully</td></tr>
+          <tr><td><span class="tag bad">Weak fit</span></td><td>below 0.7</td><td>over 20 %</td><td style="text-align:left">Add cases or narrow the limits first</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The worse of the two decides. With no check cases, only predicted R² counts. If the fit has no spare cases at all, openDOE says it can't judge.</p>
+    <dl class="stats" aria-label="Your duct study">
+      <div class="stat"><dt>R²</dt><dd>0.9950</dd><small>Fit to its own cases</small></div>
+      <div class="stat"><dt>Adjusted R²</dt><dd>0.9799</dd><small>1 spare case</small></div>
+      <div class="stat"><dt>Predicted R²</dt><dd style="color:var(--bad)">0.5915</dd><small>Below 0.7, so weak</small></div>
+      <div class="stat"><dt>Check error</dt><dd>–</dd><small>No check cases yet</small></div>
+    </dl>
+  </section>
+
+  <section>
+    <h2><span class="n">10</span>Making your duct model trustworthy</h2>
+    <ol>
+      <li>In <b>Variables</b>, change the method to <b>Central composite (CCD)</b> with <b>Face-centred</b>, set <b>Check cases</b> to 2 or 3, and save.</li>
+      <li>openDOE keeps the results of the 4 corners and the centre, because the new table repeats them. They keep their case numbers 1 to 5, so they are not simulated again.</li>
+      <li>The new cases are the 4 axial points, (0.5 m/s, 6 %), (1.5 m/s, 6 %), (1 m/s, 2 %) and (1 m/s, 10 %), plus the check cases. Run only these in <b>Simulate</b>: 6 cases take about 13 minutes.</li>
+      <li>In <b>Model</b>, the full equation with <b>Inlet speed²</b> and <b>Turbulence intensity²</b> is used automatically for a CCD.</li>
+      <li>Look for predicted R² above 0.9. Pressure drop rises roughly with speed squared, so the A² term should matter.</li>
+    </ol>
+    <div class="note">A rule of thumb: for k variables the full equation has (k + 1)(k + 2) ÷ 2 coefficients. That is 6 for 2 variables, 10 for 3 and 15 for 4. Plan at least 3 to 5 more cases than that.</div>
+  </section>
+
+  <section>
+    <h2><span class="n">11</span>After: the 9-case CCD with 2 check cases</h2>
+    <p>The duct study was switched to a faced CCD. The 5 finished results were kept, and scFLOW ran the 4 axial points and 2 check cases.</p>
+    <div class="panel scroll">
+      <table>
+        <thead><tr><th>Case</th><th>Type</th><th>Inlet speed</th><th>Turbulence</th><th>Pressure drop</th></tr></thead>
+        <tbody>
+          <tr><td>6</td><td>Axial</td><td>0.5 m/s</td><td>6 %</td><td class="mono">0.1230 Pa</td></tr>
+          <tr><td>7</td><td>Axial</td><td>1.5 m/s</td><td>6 %</td><td class="mono">0.6743 Pa</td></tr>
+          <tr><td>8</td><td>Axial</td><td>1 m/s</td><td>2 %</td><td class="mono">0.3469 Pa</td></tr>
+          <tr><td>9</td><td>Axial</td><td>1 m/s</td><td>10 %</td><td class="mono">0.3640 Pa</td></tr>
+          <tr><td>10</td><td>Check</td><td>1.1 m/s</td><td>7.78 %</td><td class="mono">0.4172 Pa</td></tr>
+          <tr><td>11</td><td>Check</td><td>0.9 m/s</td><td>4.22 %</td><td class="mono">0.2979 Pa</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="formula">Pressure drop = <b>0.3551</b> + <b>0.2756</b>·A + <b>0.0099</b>·B + <b>0.0086</b>·A·B + <b>0.0435</b>·A² + <b>0.0003</b>·B²</div>
+    <dl class="stats" aria-label="The 9-case fit">
+      <div class="stat"><dt>R²</dt><dd>1.0000</dd><small>Was 0.9950</small></div>
+      <div class="stat"><dt>Adjusted R²</dt><dd>1.0000</dd><small>3 spare cases, was 1</small></div>
+      <div class="stat"><dt>Predicted R²</dt><dd style="color:var(--good)">0.9999</dd><small>Was 0.5915</small></div>
+      <div class="stat"><dt>Check error</dt><dd style="color:var(--good)">0.00019</dd><small>Pa, 0.03 % of the range</small></div>
+    </dl>
+    <p>The verdict is now <span class="tag good">Good fit</span>. The A² term (0.0435) is the curvature the two-level design couldn't see: pressure drop rises with speed squared. The centre case, which the 4-term equation missed by 0.035 Pa, now lies on the curve. B² is tiny (p = 0.78), so turbulence intensity has an almost straight, small effect.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; parent && parent.appendChild(e); return e; };
+  const speed = (c) => 1 + 0.5 * c, ti = (c) => 6 + 4 * c;
+  const fmt = (v, d = 3) => (Math.round(v * 10 ** d) / 10 ** d).toString();
+
+  // Real duct results (two-level factorial + centre) and the 4-term fit.
+  const cases = [
+    { A: -1, B: -1, y: 0.12137951 }, { A: 1, B: -1, y: 0.65532217 },
+    { A: -1, B: 1, y: 0.12509727 }, { A: 1, B: 1, y: 0.69362543 }, { A: 0, B: 0, y: 0.35499513 },
+  ];
+  const b = [0.3900839, 0.27561771, 0.01050526, 0.00864637];
+  const pred = (A, B) => b[0] + b[1] * A + b[2] * B + b[3] * A * B;
+  const loo = [-0.05406435, 0.47987831, -0.05034659, 0.51818157, 0.39885609];
+
+  // ---- CCD diagram
+  const kinds = {
+    faced: { a: 1, c: 1, text: "Faced: the axial points sit on the faces of the box, so every case stays inside your limits and each variable uses only three levels. A safe default when the limits are physical, as with a speed range scFLOW must stay within." },
+    circ: { a: Math.SQRT2, c: 1, text: "Circumscribed: the axial points reach out to α = 1.414, beyond your limits (inlet speed 0.29 to 1.71 m/s). This predicts equally well in every direction (rotatable), but only if the solver can run those values." },
+    insc: { a: 1, c: Math.SQRT1_2, text: "Inscribed: the same shape shrunk to fit inside the limits, so the corners move in to ±0.707. Use it when your limits are hard limits and you still want a rotatable design. Your corner results would not be reused." },
+  };
+  const checks = [[-0.42, 0.55], [0.58, -0.32], [0.18, 0.82]];
+  const svg = document.getElementById("ccd");
+  let kind = "faced";
+  function drawCcd() {
+    svg.replaceChildren();
+    const L = 70, T = 20, W = 420, H = 360, R = 1.6;
+    const X = (c) => L + (c + R) / (2 * R) * W, Y = (c) => T + H - (c + R) / (2 * R) * H;
+    const { a, c } = kinds[kind];
+    el("rect", { x: L, y: T, width: W, height: H, fill: "none", stroke: css("--line") }, svg);
+    el("rect", { x: X(-1), y: Y(1), width: X(1) - X(-1), height: Y(-1) - Y(1), fill: css("--accent-soft"), stroke: css("--accent"), "stroke-dasharray": "5 4" }, svg);
+    el("text", { x: X(1) - 6, y: Y(1) + 18, "text-anchor": "end", style: "font-size:12px" }, svg, "your limits");
+    if (kind !== "faced") el("circle", { cx: X(0), cy: Y(0), r: X(a) - X(0), fill: "none", stroke: css("--warm"), "stroke-dasharray": "2 4" }, svg);
+    for (const v of [-1, 0, 1]) {
+      el("line", { x1: X(v), x2: X(v), y1: T + H, y2: T + H + 6, stroke: css("--muted") }, svg);
+      el("text", { x: X(v), y: T + H + 22, "text-anchor": "middle" }, svg, `${speed(v)} m/s`);
+      el("text", { x: X(v), y: T + H + 37, "text-anchor": "middle", style: "font-size:11px" }, svg, v ? (v > 0 ? "+1" : "−1") : "0");
+      el("line", { x1: L - 6, x2: L, y1: Y(v), y2: Y(v), stroke: css("--muted") }, svg);
+      el("text", { x: L - 10, y: Y(v) + 4, "text-anchor": "end" }, svg, `${ti(v)} %`);
+    }
+    el("text", { x: L + W / 2, y: T + H + 56, "text-anchor": "middle", class: "lbl" }, svg, "A · Inlet speed");
+    el("text", { x: 14, y: T + H / 2, transform: `rotate(-90 14 ${T + H / 2})`, "text-anchor": "middle", class: "lbl" }, svg, "B · Turbulence intensity");
+    const done = (p) => kind !== "insc" && Math.abs(Math.abs(p[0]) - 1) < 1e-9 && Math.abs(Math.abs(p[1]) - 1) < 1e-9;
+    const pts = [
+      ...[[-c, -c], [c, -c], [-c, c], [c, c]].map((p) => ({ p, color: css("--accent"), done: done(p) })),
+      ...[[-a, 0], [a, 0], [0, -a], [0, a]].map((p) => ({ p, color: css("--warm"), done: false })),
+      { p: [0, 0], color: css("--fg"), done: true },
+    ];
+    if (document.getElementById("showChecks").checked)
+      for (const q of checks) el("rect", { x: X(q[0]) - 7, y: Y(q[1]) - 7, width: 14, height: 14, transform: `rotate(45 ${X(q[0])} ${Y(q[1])})`, fill: css("--panel"), stroke: css("--muted"), "stroke-width": 2, "stroke-dasharray": "3 2" }, svg);
+    for (const { p, color, done } of pts) {
+      if (done) el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 14, fill: "none", stroke: css("--accent"), "stroke-width": 2 }, svg);
+      el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 8, fill: color, stroke: css("--panel"), "stroke-width": 2 }, svg);
+    }
+    document.getElementById("kindText").textContent = kinds[kind].text;
+  }
+  document.querySelectorAll(".seg button").forEach((btn) => btn.addEventListener("click", () => {
+    kind = btn.dataset.k;
+    document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === btn)));
+    drawCcd();
+  }));
+  document.getElementById("showChecks").addEventListener("change", drawCcd);
+
+  // ---- Fit table
+  document.getElementById("fitRows").innerHTML = cases.map((q, i) => {
+    const f = pred(q.A, q.B);
+    return `<tr><td>${i + 1}</td><td class="mono">${q.A}</td><td class="mono">${q.B}</td><td class="mono">${q.y.toFixed(4)}</td><td class="mono">${f.toFixed(4)}</td><td class="mono">${(q.y - f >= 0 ? "+" : "−") + Math.abs(q.y - f).toFixed(4)}</td></tr>`;
+  }).join("");
+
+  // ---- Predicted vs simulated
+  function drawPva() {
+    const s = document.getElementById("pva"); s.replaceChildren();
+    const L = 50, T = 12, W = 255, H = 238, M = 0.75;
+    const X = (v) => L + v / M * W, Y = (v) => T + H - v / M * H;
+    for (const v of [0, 0.25, 0.5, 0.75]) {
+      el("line", { x1: X(v), x2: X(v), y1: T, y2: T + H, stroke: css("--line") }, s);
+      el("line", { x1: L, x2: L + W, y1: Y(v), y2: Y(v), stroke: css("--line") }, s);
+      el("text", { x: X(v), y: T + H + 18, "text-anchor": "middle" }, s, v);
+      el("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, s, v);
+    }
+    el("line", { x1: X(0), y1: Y(0), x2: X(M), y2: Y(M), stroke: css("--muted"), "stroke-dasharray": "4 4" }, s);
+    el("text", { x: L + W / 2, y: T + H + 40, "text-anchor": "middle", class: "lbl" }, s, "Simulated (Pa)");
+    el("text", { x: 12, y: T + H / 2, transform: `rotate(-90 12 ${T + H / 2})`, "text-anchor": "middle", class: "lbl" }, s, "Predicted (Pa)");
+    cases.forEach((q, i) => {
+      const f = pred(q.A, q.B);
+      el("circle", { cx: X(q.y), cy: Y(f), r: 6, fill: i === 4 ? css("--fg") : css("--accent") }, s);
+      el("text", { x: X(q.y) + (i % 2 ? -10 : 10), y: Y(f) + (i === 4 ? 18 : -8), "text-anchor": i % 2 ? "end" : "start", style: "font-size:11px" }, s, `case ${i + 1}`);
+    });
+  }
+
+  // ---- Sum of squares bars
+  function drawSs() {
+    const s = document.getElementById("ssbars"); s.replaceChildren();
+    const L = 150, W = 470, tot = 0.30614, res = 0.001539;
+    el("text", { x: 0, y: 34, class: "lbl" }, s, "SS total");
+    el("text", { x: 0, y: 52, style: "font-size:12px" }, s, "variation in results");
+    el("rect", { x: L, y: 18, width: W, height: 30, rx: 4, fill: css("--accent") }, s);
+    el("text", { x: L + W - 8, y: 38, "text-anchor": "end", style: `fill:${css("--bg")};font-weight:600` }, s, "0.30614");
+    el("text", { x: 0, y: 94, class: "lbl" }, s, "SS residual");
+    el("text", { x: 0, y: 112, style: "font-size:12px" }, s, "left unexplained");
+    el("rect", { x: L, y: 78, width: Math.max(3, W * res / tot), height: 30, rx: 2, fill: css("--warm") }, s);
+    el("text", { x: L + 12, y: 98 }, s, "0.00154  (0.5 % of the total)");
+  }
+
+  // ---- Leave one out
+  let out = 0;
+  const btns = document.getElementById("looButtons");
+  cases.forEach((_, i) => {
+    const bt = document.createElement("button");
+    bt.textContent = i + 1; bt.id = `loo-${i + 1}`; bt.setAttribute("aria-pressed", String(i === out));
+    bt.setAttribute("aria-label", `Leave out case ${i + 1}`);
+    bt.addEventListener("click", () => { out = i; [...btns.children].forEach((x, j) => x.setAttribute("aria-pressed", String(j === i))); drawLoo(); });
+    btns.appendChild(bt);
+  });
+  function drawLoo() {
+    const s = document.getElementById("looSquare"); s.replaceChildren();
+    const X = (c) => 130 + c * 85, Y = (c) => 112 - c * 80;
+    el("rect", { x: X(-1), y: Y(1), width: 170, height: 160, fill: css("--accent-soft"), stroke: css("--line") }, s);
+    cases.forEach((q, i) => {
+      const left = i === out;
+      el("circle", { cx: X(q.A), cy: Y(q.B), r: 15, fill: left ? css("--panel") : css("--accent"), stroke: left ? css("--warm") : "none", "stroke-width": 3, "stroke-dasharray": left ? "4 3" : "" }, s);
+      el("text", { x: X(q.A), y: Y(q.B) + 5, "text-anchor": "middle", style: `font-weight:600;fill:${left ? css("--warm") : css("--bg")}` }, s, i + 1);
+    });
+    el("text", { x: 130, y: 226, "text-anchor": "middle", style: "font-size:12px" }, s, "filled: used for the refit");
+
+    const g = document.getElementById("looBars"); g.replaceChildren();
+    const L = 46, T = 14, H = 180, lo = -0.1, hi = 0.75, Yv = (v) => T + H - (v - lo) / (hi - lo) * H;
+    for (const v of [0, 0.25, 0.5, 0.75]) {
+      el("line", { x1: L, x2: 310, y1: Yv(v), y2: Yv(v), stroke: css("--line") }, g);
+      el("text", { x: L - 8, y: Yv(v) + 4, "text-anchor": "end" }, g, v);
+    }
+    const y = cases[out].y, p = loo[out], full = pred(cases[out].A, cases[out].B);
+    const bar = (x, v, color, label) => {
+      el("rect", { x, y: Math.min(Yv(v), Yv(0)), width: 56, height: Math.abs(Yv(v) - Yv(0)), fill: color, rx: 3 }, g);
+      el("text", { x: x + 28, y: (v >= 0 ? Yv(v) - 6 : Yv(v) + 16), "text-anchor": "middle", class: "lbl" }, g, fmt(v));
+      el("text", { x: x + 28, y: T + H + 22, "text-anchor": "middle", style: "font-size:12px" }, g, label);
+    };
+    bar(70, y, css("--accent"), "simulated");
+    bar(150, full, css("--muted"), "fit with all");
+    bar(230, p, css("--warm"), "case hidden");
+    const miss = y - p;
+    document.getElementById("looText").innerHTML =
+      `With case ${out + 1} hidden, the equation predicts <b>${fmt(p)} Pa</b> where scFLOW gave <b>${fmt(y)} Pa</b>, a miss of <b>${fmt(Math.abs(miss))} Pa</b>. ` +
+      (out === 4 ? "The centre is predicted well because the 4 corners still surround it." : "Without this corner, nothing pins down that end of the range, so the prediction drifts. A negative pressure drop isn't even physical.") +
+      ` Its squared miss, ${fmt(miss * miss, 4)}, is one part of PRESS.`;
+  }
+
+  const draw = () => { drawCcd(); drawPva(); drawSs(); drawLoo(); };
+  draw();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>
+</body>
+</html>
