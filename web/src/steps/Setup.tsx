@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.ts";
-import { available, fullSpec, groups, methodOf, methods, range, startTerms } from "../designs.ts";
+import { available, fullSpec, groups, keepResults, methodOf, methods, range, startTerms } from "../designs.ts";
 import type { Style } from "../exporter.ts";
 import { arrangement } from "../figures.ts";
 import { renameIn } from "../link.ts";
@@ -47,7 +47,7 @@ export function Setup({ project, change, style, done }: { project: Project; chan
   const [responses, setResponses] = useState<(Response & { from: number })[]>(project.responses.map((r, from) => ({ ...r, from })));
   const [design, setDesign] = useState(project.design);
   const [error, setError] = useState("");
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<{ kept: number; lost: number } | null>(null);
   const [count, setCount] = useState<number>();
   const k = factors.length, method = methodOf(design), spec = fullSpec(design, k);
   const needed = 1 + (startTerms(design, k) ?? quadraticTerms(k)).length;
@@ -77,14 +77,16 @@ export function Setup({ project, change, style, done }: { project: Project; chan
     const all = [...fs, ...rs].map((v) => v.name.toLowerCase());
     if (new Set(all).size !== all.length) return setError("Every variable and result needs its own name.");
     if (fs.some((f) => !Number.isFinite(f.min) || !Number.isFinite(f.max))) return setError("Enter a minimum and maximum for every variable.");
-    if (!sameCases && results > 0 && !confirmed) return setAsking(true);
-    setAsking(false);
     try {
-      const made = (await api.design(fs, spec)).runs;
+      const made = (await api.design(fs, spec)).runs.map(({ kind, fit, x }) => ({ kind, fit, x }));
+      const carried = keepResults(project.runs, made, factors.map((f) => f.from), rs.map((q) => q.from));
+      const lost = results - carried.kept;
+      if (!sameCases && lost > 0 && !confirmed) return setAsking({ kept: carried.kept, lost });
+      setAsking(null);
       change((p) => ({
         ...p, sample: p.sample && sameCases, factors: fs, responses: rs.map(({ name, unit }) => ({ name, unit })), design: { ...design, half: spec.half },
         runs: sameCases ? p.runs.map((r) => ({ ...r, y: rs.map((q) => (q.from < 0 ? null : r.y[q.from])) }))
-          : made.map(({ kind, fit, x }) => ({ kind, fit, x, y: rs.map(() => null) })),
+          : keepResults(p.runs, made, factors.map((f) => f.from), rs.map((q) => q.from)).runs,
         terms: rs.map((q) => (sameCases && q.from >= 0 ? p.terms[q.from] : startTerms(design, k))),
         goals: rs.map((q) => (p.goals[q.from] ?? newGoal())),
         fixed: sameCases ? p.fixed : fs.map(() => null),
@@ -156,8 +158,8 @@ export function Setup({ project, change, style, done }: { project: Project; chan
       </section>
       {error && <Note kind="error">{error}</Note>}
       {asking ? (
-        <Note kind="warn"><p>The new case table replaces the current one and clears results from {results} cases.</p>
-          <button className="danger" onClick={() => save(true)}>Replace cases and clear results</button> <button onClick={() => setAsking(false)}>Keep current cases</button></Note>
+        <Note kind="warn"><p>The new case table replaces the current one. {asking.kept > 0 && <>It keeps the results of {asking.kept} {asking.kept === 1 ? "case" : "cases"} that it repeats, and </>}{asking.kept > 0 ? "clears" : "It clears"} the results of {asking.lost} {asking.lost === 1 ? "case" : "cases"}.</p>
+          <button className="danger" onClick={() => save(true)}>Replace cases and clear {asking.lost === 1 ? "1 result" : `${asking.lost} results`}</button> <button onClick={() => setAsking(null)}>Keep current cases</button></Note>
       ) : <button className="primary" onClick={() => save()}>{sameCases ? "Save and continue" : "Create case table"}</button>}
     </>
   );
