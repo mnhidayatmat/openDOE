@@ -2,8 +2,10 @@ export type Term = number[];
 export interface Factor { name: string; unit: string; min: number; max: number }
 export interface Response { name: string; unit: string }
 export type CcdKind = "faced" | "circumscribed" | "inscribed";
-export interface DesignSpec { kind: CcdKind; half: boolean; centers: number; checks: number }
-export type RunKind = "corner" | "axial" | "center" | "check" | "added" | "confirm";
+export type Method = "ccd" | "boxbehnken" | "doehlert" | "threelevel" | "doptimal" | "latinhypercube" | "twolevel" | "plackettburman" | "taguchi";
+/** Studies that were saved before other methods were added have no method, which means CCD. */
+export interface DesignSpec { method?: Method; kind: CcdKind; half: boolean; centers: number; checks: number; cases?: number | null }
+export type RunKind = "corner" | "axial" | "edge" | "design" | "center" | "check" | "added" | "confirm";
 export interface Run { kind: RunKind; fit: boolean; x: number[]; y: (number | null)[]; /** Simulation that the results came from. */ sim?: string }
 export type Aim = "maximize" | "minimize" | "target" | "none";
 export interface Goal {
@@ -54,7 +56,7 @@ export interface Optimum { used: number[]; solutions: Solution[]; ranges: [numbe
 export const newGoal = (): Goal => ({ aim: "none", target: null, low: null, high: null, weight: 1, importance: 1, limit_min: null, limit_max: null });
 export const label = (v: { name: string; unit: string }) => (v.unit.trim() ? `${v.name} (${v.unit})` : v.name);
 export const kindName: Record<RunKind, string> = {
-  corner: "Corner", axial: "Axial", center: "Centre", check: "Check", added: "Added", confirm: "Confirmation",
+  corner: "Corner", axial: "Axial", edge: "Edge", design: "Design point", center: "Centre", check: "Check", added: "Added", confirm: "Confirmation",
 };
 
 /** Short, readable number; never hides the size of small or large values. */

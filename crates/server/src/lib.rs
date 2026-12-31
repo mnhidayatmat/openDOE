@@ -13,7 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use link::Link;
-use opendoe_core::doe::{Design, DesignSpec, ccd};
+use opendoe_core::doe::{Design, DesignSpec, build};
 use opendoe_core::model::{Fit, Observation, Term, fit, reduce};
 use opendoe_core::optimize::{Goal, Optimum, Problem, Solution};
 use opendoe_core::{Factor, check_factors};
@@ -91,7 +91,7 @@ struct DesignRequest {
 }
 
 async fn design(Json(r): Json<DesignRequest>) -> Reply<Json<Design>> {
-    Ok(Json(ccd(&r.factors, &r.design)?))
+    heavy(move || Ok(Json(build(&r.factors, &r.design)?))).await
 }
 
 #[derive(Clone, Deserialize)]
@@ -144,10 +144,13 @@ struct ReduceRequest {
     #[serde(flatten)]
     study: Study,
     response: usize,
+    /// Terms to start from; null means the full quadratic model.
+    #[serde(default)]
+    start: Option<Vec<Term>>,
 }
 
 async fn simplify(Json(r): Json<ReduceRequest>) -> Reply<Json<Vec<Term>>> {
-    heavy(move || Ok(Json(reduce(&r.study.factors, &r.study.observations(r.response), 0.1)?))).await
+    heavy(move || Ok(Json(reduce(&r.study.factors, &r.study.observations(r.response), r.start.as_deref(), 0.1)?))).await
 }
 
 #[derive(Deserialize)]
@@ -436,7 +439,7 @@ async fn example(State(s): Db, Path(name): Path<String>) -> Reply<Json<Value>> {
         let factors: Vec<Factor> = serde_json::from_value(body["factors"].clone()).map_err(|e| e.to_string())?;
         let design: DesignSpec = serde_json::from_value(body["design"].clone()).map_err(|e| e.to_string())?;
         let empty: Vec<Option<f64>> = vec![None; body["responses"].as_array().map_or(0, Vec::len)];
-        let mut runs = serde_json::to_value(ccd(&factors, &design)?.runs).map_err(|e| e.to_string())?;
+        let mut runs = serde_json::to_value(build(&factors, &design)?.runs).map_err(|e| e.to_string())?;
         for r in runs.as_array_mut().into_iter().flatten() {
             r["y"] = json!(empty);
         }

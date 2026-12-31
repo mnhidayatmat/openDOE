@@ -157,7 +157,7 @@ function Study({ id }: { id: string }) {
         </div>
         {p.sample && <Note>Sample data from made-up formulas, not real CFD results.</Note>}
         {error && <Note kind="error">{error}</Note>}
-        {step === 0 && <Setup project={p} change={change} done={() => { reset(latest.current!); setStep(1); }} />}
+        {step === 0 && <Setup project={p} change={change} style={style} done={() => { reset(latest.current!); setStep(1); }} />}
         {step === 1 && <Cases project={p} change={change} />}
         {step === 2 && <Simulate id={id} project={p} change={change} flush={flush} status={status} error={runError} act={act} />}
         {step === 3 && <Model project={p} outcomes={outcomes} response={response} setResponse={(r) => setView({ ...view, response: r })} change={change} />}

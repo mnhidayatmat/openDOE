@@ -1,4 +1,4 @@
-import { fmt, label, predict, termName, type Factor, type Fit, type Project, type Run } from "./types.ts";
+import { fmt, kindName, label, predict, termName, type Factor, type Fit, type Project, type Run, type RunKind } from "./types.ts";
 import type { Cell } from "./match.ts";
 
 export interface Figure {
@@ -202,6 +202,65 @@ export function goalMap(p: Project, i: number, j: number, best: number[], cells:
     ],
     layout: { showlegend: false, xaxis: axis(lab(p.factors[i]), { showgrid: false, range: [m.xs[0], m.xs.at(-1)] }), yaxis: axis(lab(p.factors[j]), { showgrid: false, range: [m.ys[0], m.ys.at(-1)] }) },
     table: { header: [label(p.factors[v.i]), label(p.factors[v.j]), "Desirability", "Within limits"], rows: m.ys.flatMap((b, r) => m.xs.map((a, c): Cell[] => [a, b, at(r, c).desirability, at(r, c).feasible ? "yes" : "no"])) },
+  };
+}
+
+const marks: [RunKind, string, string][] = [
+  ["corner", TEAL, "square"], ["axial", PALETTE[2], "circle"], ["edge", TEAL, "circle"], ["design", TEAL, "circle"], ["center", ORANGE, "circle"], ["check", ORANGE, "diamond-open"],
+];
+
+/** Where the cases of a design lie, in coded units: −1 is the minimum of a variable and +1 the maximum. */
+export function arrangement(method: string, factors: Factor[], runs: { kind: RunKind; coded: number[] }[], axes: number[]): Figure {
+  const flat = axes.length === 2;
+  const names = factors.map((f, i) => ({ name: f.name.trim() || `Variable ${i + 1}`, unit: f.unit }));
+  const known = (f: Factor) => Number.isFinite(f.min) && Number.isFinite(f.max) && f.min < f.max;
+  const real = (i: number, c: number) => { const f = factors[i]; return known(f) ? `${fmt((f.min + f.max) / 2 + (c * (f.max - f.min)) / 2)}${f.unit.trim() && ` ${f.unit}`}` : fmt(c, 3); };
+  const reach = Math.max(1, ...runs.flatMap((r) => r.coded.map(Math.abs))) * 1.12;
+  const hidden = factors.length > axes.length;
+  const traces = marks.flatMap(([kind, color, symbol]) => {
+    const spots = new Map<string, { at: number[]; cases: number[] }>();
+    runs.forEach((r, n) => {
+      if (r.kind !== kind) return;
+      const at = axes.map((a) => r.coded[a]), key = at.map((v) => v.toFixed(6)).join();
+      const spot = spots.get(key) ?? { at, cases: [] };
+      spot.cases.push(n + 1); spots.set(key, spot);
+    });
+    if (!spots.size) return [];
+    const all = [...spots.values()], [x, y, z] = [0, 1, 2].map((d) => all.map((s) => s.at[d])), base = flat ? 11 : 10;
+    return [{
+      type: flat ? "scatter" : "scatter3d", mode: "markers", name: kindName[kind], x, y, ...(flat ? { cliponaxis: false } : { z }),
+      text: all.map((s) => [`${kindName[kind]}: ${s.cases.length === 1 ? "case" : `${s.cases.length} cases,`} ${s.cases.slice(0, 8).join(", ")}${s.cases.length > 8 ? " …" : ""}`,
+        ...axes.map((a, d) => `${safe(names[a].name)} = ${safe(real(a, s.at[d]))}`)].join("<br>")),
+      hovertemplate: "%{text}<extra></extra>",
+      marker: { symbol, color, size: all.map((s) => base * Math.min(2, s.cases.length ** 0.25)), opacity: 1, line: { color: symbol.endsWith("open") ? color : "#fff", width: symbol.endsWith("open") ? 2 : 1 } },
+    }];
+  });
+  const line = { color: GREY, width: flat ? 1.3 : 3 };
+  // Lines through the centre show how deep the axial points lie.
+  const spokes = flat ? [] : runs.filter((r) => r.kind === "axial" && axes.some((a) => r.coded[a] !== 0)).map((r) => {
+    const [x, y, z] = axes.map((a) => [0, r.coded[a]]);
+    return { type: "scatter3d", mode: "lines", x, y, z, hoverinfo: "skip", showlegend: false, line: { color: "#b9bbdf", width: 3 } };
+  });
+  const box = flat
+    ? { type: "scatter", x: [-1, 1, 1, -1, -1], y: [-1, -1, 1, 1, -1], line }
+    : (() => {
+      const ends = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [[[-1, a, b], [1, a, b]], [[a, -1, b], [a, 1, b]], [[a, b, -1], [a, b, 1]]]));
+      const [x, y, z] = [0, 1, 2].map((d) => ends.flatMap(([p, q]) => [p[d], q[d], null]));
+      return { type: "scatter3d", x, y, z, line };
+    })();
+  const scale = (a: number) => ({ zeroline: false, range: [-reach, reach], tickvals: [-1, 0, 1], ticktext: known(factors[a]) ? [factors[a].min, (factors[a].min + factors[a].max) / 2, factors[a].max].map((v) => fmt(v)) : ["Min", "Centre", "Max"] });
+  return {
+    id: slug(`${method} arrangement`), title: `${method}: arrangement of the cases`, is3d: !flat,
+    note: `The ${flat ? "square" : "box"} shows your limits.${flat ? "" : " Drag to turn it."}${hidden ? ` Only ${axes.length} of the ${factors.length} variables fit in one view, so a bigger point stands for several cases that differ in the others.` : ""}`,
+    data: [{ ...box, mode: "lines", hoverinfo: "skip", showlegend: false }, ...spokes, ...traces],
+    layout: {
+      showlegend: true, legend: { ...topLegend, itemsizing: "constant" },
+      ...(flat
+        ? { xaxis: axis(lab(names[axes[0]]), { ...scale(axes[0]), constrain: "domain" }), yaxis: axis(lab(names[axes[1]]), { ...scale(axes[1]), scaleanchor: "x", constrain: "domain" }) }
+        : { scene: { xaxis: { ...axis3(label(names[axes[0]])), ...scale(axes[0]) }, yaxis: { ...axis3(label(names[axes[1]])), ...scale(axes[1]) }, zaxis: { ...axis3(label(names[axes[2]])), ...scale(axes[2]) },
+          camera: { eye: { x: -1.14, y: -1.63, z: 0.76 }, center: { x: 0, y: 0, z: -0.13 } }, aspectmode: "cube" } }),
+    },
+    table: { header: ["Case", "Type", ...names.map((n) => `${n.name}, coded`)], rows: runs.map((r, n): Cell[] => [n + 1, kindName[r.kind], ...r.coded.map((v) => Number(v.toFixed(6)))]) },
   };
 }
 

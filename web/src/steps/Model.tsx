@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api.ts";
+import { startTerms } from "../designs.ts";
 import { equation, fmt, fmtP, quadraticTerms, termName, type Fit, type Outcome, type Project, type Term } from "../types.ts";
 import { Note, Tabs } from "../ui.tsx";
 
@@ -20,6 +21,8 @@ export function Model({ project: p, outcomes, response, setResponse, change }: {
 }) {
   const [error, setError] = useState("");
   const out = outcomes[response], all = quadraticTerms(p.factors.length), kept = p.terms[response] ?? all;
+  const start = startTerms(p.design, p.factors.length), changed = JSON.stringify(p.terms[response]) !== JSON.stringify(start);
+  const restore = <button onClick={() => setTerms(start)}>{start ? "Use the starting terms" : "Use all terms"}</button>;
   const setTerms = (t: Term[] | null) => change((q) => ({ ...q, terms: q.terms.map((o, i) => (i === response ? t : o)) }));
   const tabs = <Tabs label="Result" items={p.responses.map((r) => r.name)} value={response} onChange={setResponse} />;
   if (!out) return <p>Calculating…</p>;
@@ -35,10 +38,10 @@ export function Model({ project: p, outcomes, response, setResponse, change }: {
 
   return (
     <>
-      <header className="lead"><h2>Does the equation follow the simulation?</h2><p>A curved (quadratic) equation is fitted to the finished cases.</p></header>
+      <header className="lead"><h2>Does the equation follow the simulation?</h2><p>{start ? "The equation starts with the terms that your screening method supports. Use a response surface method for a full curved equation." : "A curved (quadratic) equation is fitted to the finished cases."}</p></header>
       {tabs}
       {error && <Note kind="error">{error}</Note>}
-      {out.error !== undefined && <Note kind="warn">{out.error}{p.terms[response] && <> <button onClick={() => setTerms(null)}>Use all terms</button></>}</Note>}
+      {out.error !== undefined && <Note kind="warn">{out.error}{changed && <> {restore}</>}</Note>}
       {fit && v && <>
         <Note kind={v.kind}>{v.text}</Note>
         <dl className="stats">
@@ -49,7 +52,7 @@ export function Model({ project: p, outcomes, response, setResponse, change }: {
         </dl>
         {fit.notes.map((n) => <Note key={n}>{n}</Note>)}
         <section>
-          <div className="row"><h3>ANOVA</h3><div><button onClick={simplify}>Remove weak terms</button> {p.terms[response] && <button onClick={() => setTerms(null)}>Use all terms</button>}</div></div>
+          <div className="row"><h3>ANOVA</h3><div><button onClick={simplify}>Remove weak terms</button> {changed && restore}</div></div>
           <div className="scroll"><table className="anova">
             <thead><tr><th>Keep</th><th>Source</th><th className="r">Coded coefficient</th><th className="r">Sum of squares</th><th className="r">df</th><th className="r">Mean square</th><th className="r">F</th><th className="r">p</th></tr></thead>
             <tbody>

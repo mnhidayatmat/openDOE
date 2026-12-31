@@ -19,6 +19,39 @@ export function NumInput({ value, onChange, label, placeholder, className = "", 
   );
 }
 
+const units: [string, string[]][] = [
+  ["Angle", ["°", "rad"]],
+  ["Temperature", ["°C", "K", "°F"]],
+  ["Length", ["mm", "cm", "m", "km"]],
+  ["Area", ["mm²", "cm²", "m²"]],
+  ["Volume", ["mm³", "cm³", "L", "m³"]],
+  ["Speed", ["m/s", "km/h", "rpm", "rad/s"]],
+  ["Acceleration", ["m/s²"]],
+  ["Flow", ["L/min", "L/s", "m³/h", "m³/s", "kg/s"]],
+  ["Pressure and stress", ["Pa", "kPa", "MPa", "GPa", "bar"]],
+  ["Force and torque", ["N", "kN", "N·m"]],
+  ["Mass and density", ["g", "kg", "kg/m³"]],
+  ["Time and frequency", ["s", "min", "h", "Hz"]],
+  ["Energy and power", ["J", "kJ", "W", "kW", "W/m²"]],
+  ["Heat transfer", ["W/(m·K)", "W/(m²·K)", "J/(kg·K)"]],
+  ["Viscosity", ["Pa·s", "m²/s"]],
+  ["Electrical", ["V", "A", "Ω"]],
+  ["Ratio", ["%"]],
+];
+
+export function UnitInput({ value, onChange, label, placeholder }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string }) {
+  return (
+    <span className="unit-pick">
+      <input className="unit" aria-label={label} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      <select aria-label={`Choose ${label}`} title="Choose a unit" value="" onChange={(e) => onChange(e.target.value === "none" ? "" : e.target.value)}>
+        <option value="" disabled hidden />
+        <option value="none">No unit</option>
+        {units.map(([group, list]) => <optgroup key={group} label={group}>{list.map((u) => <option key={u} value={u}>{u === "°" ? "° (degree)" : u}</option>)}</optgroup>)}
+      </select>
+    </span>
+  );
+}
+
 export function Note({ kind = "info", children }: { kind?: "info" | "warn" | "error" | "good"; children: ReactNode }) {
   return <div className={`note ${kind}`} role={kind === "error" ? "alert" : undefined}>{children}</div>;
 }

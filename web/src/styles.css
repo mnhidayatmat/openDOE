@@ -21,6 +21,9 @@ input[type="range"] { accent-color: var(--teal); }
 .num { width: 108px; text-align: right; font-variant-numeric: tabular-nums; }
 .num[aria-invalid="true"] { border-color: var(--red) !important; background: #fdf0ef !important; }
 .unit { width: 84px; }
+.unit-pick { position: relative; display: inline-block; }
+.unit-pick .unit { width: 116px; padding-right: 32px; }
+.unit-pick select { position: absolute; inset: 1px 1px 1px auto; width: 28px; min-height: 0; padding: 0; border: 0; border-radius: 0 5px 5px 0; appearance: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%235b6770' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") center no-repeat; }
 
 .home { max-width: 720px; margin: 9vh auto; padding: 0 24px; display: grid; gap: 20px; }
 .home h1 { font-size: 34px; letter-spacing: -0.02em; }
@@ -70,6 +73,8 @@ progress { accent-color: var(--teal); width: 260px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); width: 100%; }
 .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
 .tabs button[aria-pressed="true"] { border-color: var(--teal); font-weight: 650; }
+.method { min-width: 260px; margin-left: 6px; }
+.arrangement { width: 100%; max-width: 760px; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; width: 100%; max-width: 900px; }
 .choices label { display: flex; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; cursor: pointer; font-size: 14px; }
 .choices label.on { border-color: var(--teal); background: var(--teal-wash); }
@@ -91,7 +96,8 @@ td { border-top: 1px solid var(--line); }
 .cases small.outside { color: var(--red); }
 .cases .res { background: #fbf8ef; }
 .dot { display: inline-block; width: 9px; height: 9px; margin-right: 8px; background: var(--teal); }
-.dot.axial { border-radius: 50%; }
+.dot.axial, .dot.edge, .dot.design { border-radius: 50%; }
+.dot.axial { background: #5a5fb0; }
 .dot.center { border-radius: 50%; background: var(--orange); }
 .dot.check, .dot.confirm { background: none; border: 2px solid var(--orange); transform: rotate(45deg); }
 .dot.added { background: var(--soft); }

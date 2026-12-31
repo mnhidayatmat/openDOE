@@ -1,5 +1,6 @@
 import type { DesignSpec, Factor, Inspection, Link, Optimum, Outcome, Output, Places, Preview, Project, Run, RunStatus, Solution, Term } from "./types.ts";
 import type { Cell } from "./match.ts";
+import { startTerms } from "./designs.ts";
 
 async function call(path: string, init?: RequestInit): Promise<globalThis.Response> {
   let r: globalThis.Response;
@@ -24,9 +25,9 @@ export const api = {
   load: async (id: string): Promise<Project> => (await call(`projects/${id}`)).json(),
   save: (id: string, p: Project) => send(`projects/${id}`, p, "PUT"),
   remove: (id: string) => call(`projects/${id}`, { method: "DELETE" }),
-  design: (factors: Factor[], design: DesignSpec) => ask<{ alpha: number; runs: Omit<Run, "y">[] }>("design", { factors, design }),
+  design: (factors: Factor[], design: DesignSpec) => ask<{ alpha: number; runs: (Omit<Run, "y"> & { coded: number[] })[] }>("design", { factors, design }),
   analyze: (p: Project) => ask<Outcome[]>("analyze", study(p)),
-  simplify: (p: Project, response: number) => ask<Term[]>("simplify", { ...study(p), response }),
+  simplify: (p: Project, response: number) => ask<Term[]>("simplify", { ...study(p), response, start: startTerms(p.design, p.factors.length) }),
   optimize: (p: Project) => ask<Optimum>("optimize", goals(p)),
   goalMap: (p: Project, points: number[][]) => ask<{ desirability: number; feasible: boolean }[]>("goal-map", { ...goals(p), points }),
   evaluate: (p: Project, x: number[]) => ask<Solution>("evaluate", { ...goals(p), x }),

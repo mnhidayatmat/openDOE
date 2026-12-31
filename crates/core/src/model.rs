@@ -328,9 +328,9 @@ pub fn fit(factors: &[Factor], obs: &[Observation], terms: Option<&[Term]>) -> R
     Ok(out)
 }
 
-/// Removes the weakest term (p above the limit) one at a time, keeping main effects that higher terms need.
-pub fn reduce(factors: &[Factor], obs: &[Observation], limit: f64) -> Result<Vec<Term>, String> {
-    let mut terms = quadratic_terms(factors.len());
+/// Starts from the given terms, or the full quadratic model. Removes the weakest term (p above the limit) one at a time, keeping main effects that higher terms need.
+pub fn reduce(factors: &[Factor], obs: &[Observation], start: Option<&[Term]>, limit: f64) -> Result<Vec<Term>, String> {
+    let mut terms = start.map_or_else(|| quadratic_terms(factors.len()), |t| with_parents(factors.len(), t));
     loop {
         let f = fit(factors, obs, Some(&terms))?;
         let worst = f

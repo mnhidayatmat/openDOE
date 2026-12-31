@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.ts";
+import { available, fullSpec, groups, methodOf, methods, range, startTerms } from "../designs.ts";
+import type { Style } from "../exporter.ts";
+import { arrangement } from "../figures.ts";
 import { renameIn } from "../link.ts";
-import { NumInput, Note } from "../ui.tsx";
-import { newGoal, type CcdKind, type Factor, type Project, type Response } from "../types.ts";
+import { NumInput, Note, Plot, UnitInput } from "../ui.tsx";
+import { newGoal, quadraticTerms, type CcdKind, type DesignSpec, type Factor, type Method, type Project, type Response, type RunKind } from "../types.ts";
 
 const kinds: [CcdKind, string, string][] = [
   ["faced", "Face-centred", "Stays inside your limits. Best first choice."],
@@ -10,19 +13,48 @@ const kinds: [CcdKind, string, string][] = [
   ["circumscribed", "Circumscribed", "Goes beyond your minimum and maximum. Check that those designs are possible."],
 ];
 
-export function Setup({ project, change, done }: { project: Project; change: (f: (p: Project) => Project) => void; done: () => void }) {
+function Arrangement({ design, factors, style, onCount }: { design: DesignSpec; factors: Factor[]; style: Style; onCount: (n: number | undefined) => void }) {
+  const k = factors.length, spec = JSON.stringify(fullSpec(design, k));
+  const [made, setMade] = useState<{ name: string; runs: { kind: RunKind; coded: number[] }[] }>();
+  const [error, setError] = useState("");
+  const [chosen, setChosen] = useState([0, 1, 2]);
+  useEffect(() => {
+    let live = true;
+    // The preview only needs the number of variables, so it works before the names and limits are filled in.
+    const plain = factors.map((_, i) => ({ name: `x${i + 1}`, unit: "", min: -1, max: 1 }));
+    const t = setTimeout(() => api.design(plain, JSON.parse(spec)).then(
+      ({ runs }) => { if (live) { setMade({ name: methodOf(design).name, runs }); setError(""); onCount(runs.filter((r) => r.kind !== "check").length); } },
+      (e) => { if (live) { setMade(undefined); setError((e as Error).message); onCount(undefined); } }), 150);
+    return () => { live = false; clearTimeout(t); };
+  }, [spec, k]);
+  const axes = k === 2 ? [0, 1] : chosen.every((a) => a < k) ? chosen : [0, 1, 2];
+  const ready = made && made.runs[0].coded.length === k;
+  const figure = useMemo(() => (ready ? arrangement(made.name, factors, made.runs, axes) : undefined), [made, factors, axes.join()]);
+  // Choosing a variable that another axis shows swaps the two.
+  const pick = (d: number, a: number) => setChosen(axes.map((o, n) => (n === d ? a : o === a ? axes[d] : o)));
+  return (
+    <div className="arrangement">
+      {error && <Note kind="error">{error}</Note>}
+      {k > 3 && figure && <div className="inline">{["Left to right", "Front to back", "Up"].map((name, d) => (
+        <label key={d}>{name} <select value={axes[d]} onChange={(e) => pick(d, Number(e.target.value))}>{factors.map((f, i) => <option key={i} value={i}>{f.name.trim() || `Variable ${i + 1}`}</option>)}</select></label>))}</div>}
+      {figure && <Plot key={k === 2 ? "flat" : "box"} figure={figure} style={style} height={460} />}
+    </div>
+  );
+}
+
+export function Setup({ project, change, style, done }: { project: Project; change: (f: (p: Project) => Project) => void; style: Style; done: () => void }) {
   const [factors, setFactors] = useState<(Factor & { from: number })[]>(project.factors.map((f, from) => ({ ...f, from })));
   const [responses, setResponses] = useState<(Response & { from: number })[]>(project.responses.map((r, from) => ({ ...r, from })));
   const [design, setDesign] = useState(project.design);
   const [error, setError] = useState("");
   const [asking, setAsking] = useState(false);
-  const k = factors.length, half = design.half && k >= 5;
-  const count = 2 ** (half ? k - 1 : k) + 2 * k + design.centers;
-  const needed = 1 + 2 * k + (k * (k - 1)) / 2;
+  const [count, setCount] = useState<number>();
+  const k = factors.length, method = methodOf(design), spec = fullSpec(design, k);
+  const needed = 1 + (startTerms(design, k) ?? quadraticTerms(k)).length;
   const hasRuns = project.runs.length > 0;
   const results = project.runs.reduce((n, r) => n + (r.y.some((v) => v !== null) ? 1 : 0), 0);
-  const sameCases = hasRuns && JSON.stringify([factors.map((f) => [f.min, f.max]), { ...design, half }]) ===
-    JSON.stringify([project.factors.map((f) => [f.min, f.max]), project.design]);
+  const sameCases = hasRuns && JSON.stringify([factors.map((f) => [f.min, f.max]), spec]) ===
+    JSON.stringify([project.factors.map((f) => [f.min, f.max]), fullSpec(project.design, project.factors.length)]);
 
   // Without a case table there is nothing to replace, so the entries are saved while typing.
   const first = useRef(true);
@@ -48,12 +80,12 @@ export function Setup({ project, change, done }: { project: Project; change: (f:
     if (!sameCases && results > 0 && !confirmed) return setAsking(true);
     setAsking(false);
     try {
-      const made = (await api.design(fs, { ...design, half })).runs;
+      const made = (await api.design(fs, spec)).runs;
       change((p) => ({
-        ...p, sample: p.sample && sameCases, factors: fs, responses: rs.map(({ name, unit }) => ({ name, unit })), design: { ...design, half },
+        ...p, sample: p.sample && sameCases, factors: fs, responses: rs.map(({ name, unit }) => ({ name, unit })), design: { ...design, half: spec.half },
         runs: sameCases ? p.runs.map((r) => ({ ...r, y: rs.map((q) => (q.from < 0 ? null : r.y[q.from])) }))
           : made.map(({ kind, fit, x }) => ({ kind, fit, x, y: rs.map(() => null) })),
-        terms: rs.map((q) => (sameCases && q.from >= 0 ? p.terms[q.from] : null)),
+        terms: rs.map((q) => (sameCases && q.from >= 0 ? p.terms[q.from] : startTerms(design, k))),
         goals: rs.map((q) => (p.goals[q.from] ?? newGoal())),
         fixed: sameCases ? p.fixed : fs.map(() => null),
         ...(p.link && { link: { ...renameIn(p.link, p.factors, named), outputs: rs.map((q) => p.link!.outputs[q.from] ?? null) } }),
@@ -74,7 +106,7 @@ export function Setup({ project, change, done }: { project: Project; change: (f:
           <tbody>{factors.map((f, i) => (
             <tr key={i}>
               <td><input aria-label={`Variable ${i + 1} name`} value={f.name} placeholder={["Opening width", "Louvre angle"][i] ?? "Name"} onChange={(e) => patch(i, { name: e.target.value })} /></td>
-              <td><input className="unit" aria-label={`Variable ${i + 1} unit`} value={f.unit} placeholder={["m", "°"][i] ?? ""} onChange={(e) => patch(i, { unit: e.target.value })} /></td>
+              <td><UnitInput label={`Variable ${i + 1} unit`} value={f.unit} placeholder={["m", "°"][i]} onChange={(unit) => patch(i, { unit })} /></td>
               <td><NumInput label={`Variable ${i + 1} minimum`} value={f.min} onChange={(v) => patch(i, { min: v ?? NaN })} /></td>
               <td className="calc">{Number.isFinite(f.min) && Number.isFinite(f.max) ? Number(((f.min + f.max) / 2).toPrecision(8)) : "–"}</td>
               <td><NumInput label={`Variable ${i + 1} maximum`} value={f.max} onChange={(v) => patch(i, { max: v ?? NaN })} /></td>
@@ -99,20 +131,28 @@ export function Setup({ project, change, done }: { project: Project; change: (f:
         <button disabled={responses.length >= 8} onClick={() => setResponses([...responses, { name: "", unit: "", from: -1 }])}>Add result</button>
       </section>
       <section>
-        <h3>Central composite design (CCD)</h3>
-        <div className="choices">{kinds.map(([id, name, text]) => (
+        <h3>How should the cases be arranged?</h3>
+        <label>Method <select className="method" value={method.id} onChange={(e) => setDesign({ ...design, method: e.target.value as Method, cases: null })}>
+          {groups.map((g) => <optgroup key={g} label={g}>{methods.filter((m) => m.group === g).map((m) => (
+            <option key={m.id} value={m.id} disabled={!available(m, k)}>{m.name}{available(m, k) ? "" : ` – for ${range(m)} variables`}</option>))}</optgroup>)}
+        </select></label>
+        <p className="hint">{method.text}</p>
+        {method.model !== "quadratic" && <Note kind="warn">This method can't support the full curved equation, so use it to find the variables that matter. Then use a response surface method to optimise.</Note>}
+        {method.id === "ccd" && <div className="choices">{kinds.map(([id, name, text]) => (
           <label key={id} className={design.kind === id ? "on" : ""}>
             <input type="radio" name="kind" checked={design.kind === id} onChange={() => setDesign({ ...design, kind: id })} />
             <span><b>{name}</b>{text}</span>
-          </label>))}</div>
+          </label>))}</div>}
         <div className="inline">
-          <label>Centre cases <NumInput label="Centre cases" value={design.centers} onChange={(v) => setDesign({ ...design, centers: v ?? 1 })} /></label>
+          {method.cases && <label>Cases for the fit <NumInput label="Cases for the fit" value={design.cases ?? null} placeholder={String(method.cases(k)[0])} onChange={(v) => setDesign({ ...design, cases: v })} /></label>}
+          {method.centers && <label>Centre cases <NumInput label="Centre cases" value={design.centers} onChange={(v) => setDesign({ ...design, centers: v ?? 1 })} /></label>}
           <label>Check cases <NumInput label="Check cases" value={design.checks} onChange={(v) => setDesign({ ...design, checks: v ?? 0 })} /></label>
-          {k >= 5 && <label><input type="checkbox" checked={half} onChange={(e) => setDesign({ ...design, half: e.target.checked })} /> Half design (fewer corner cases)</label>}
+          {method.half && k >= 5 && <label><input type="checkbox" checked={spec.half} onChange={(e) => setDesign({ ...design, half: e.target.checked })} /> Half design (fewer corner cases)</label>}
         </div>
-        <p className="hint">A simulation normally gives the same answer every time, so one centre case is enough. Check cases are left out of the fit and test how well it predicts.</p>
-        <p className="count"><b>{count + design.checks}</b> simulations: {count} for the fit{design.checks ? ` and ${design.checks} to check it` : ""}.</p>
-        {count <= needed && <Note kind="warn">The full model has {needed} terms, so there would be no spare cases to judge the fit.</Note>}
+        <p className="hint">{method.centers && "A simulation normally gives the same answer every time, so one centre case is enough. "}Check cases are left out of the fit and test how well it predicts.</p>
+        {count !== undefined && <p className="count"><b>{count + design.checks}</b> simulations: {count} for the fit{design.checks ? ` and ${design.checks} to check it` : ""}.</p>}
+        {count !== undefined && count <= needed && <Note kind="warn">The {method.model === "quadratic" ? "full model" : "model"} has {needed} terms, so there would be no spare cases to judge the fit.</Note>}
+        <Arrangement design={design} factors={factors} style={style} onCount={setCount} />
       </section>
       {error && <Note kind="error">{error}</Note>}
       {asking ? (

@@ -124,7 +124,7 @@ fn simulation_cases() {
 
 #[test]
 fn reduction_keeps_needed_main_effects() {
-    let terms = reduce(&factors(), &yield_data(), 0.1).unwrap();
+    let terms = reduce(&factors(), &yield_data(), None, 0.1).unwrap();
     assert_eq!(terms.len(), 4);
     assert!(!terms.contains(&vec![1, 1]));
     assert_eq!(quadratic_terms(2).len(), 5);

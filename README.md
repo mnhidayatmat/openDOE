@@ -3,7 +3,7 @@
 A desktop app for parametric optimisation of simulations, for macOS and Windows. It plans the cases, fits a response surface to your results and proposes the best design for your goals. It runs on your own computer.
 
 1. **Variables**: enter a minimum and maximum for each variable (2 to 6). The centre is calculated.
-2. **Cases**: a central composite design (CCD) table. Export it to Excel or CSV, or type, paste and import results that you already have.
+2. **Cases**: a table from the method that you choose, with a picture of how its cases are arranged. The methods are central composite (CCD), Box–Behnken, Doehlert, three-level factorial, D-optimal, Latin hypercube, two-level factorial, Plackett–Burman and Taguchi. Export it to Excel or CSV, or type, paste and import results that you already have.
 3. **Simulate**: link a prepared OpenFOAM, openFLOW or scFLOW case, run every case and read the results back.
 4. **Model**: quadratic equation, ANOVA, R², adjusted and predicted R², and the error on check cases.
 5. **Plots**: 2D contour, 3D surface, main effects, interaction, Pareto, predicted against simulated, residuals and normal plot.
