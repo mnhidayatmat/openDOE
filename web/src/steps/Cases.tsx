@@ -19,6 +19,9 @@ export function Cases({ project: p, change }: { project: Project; change: (f: (p
 
   const setY = (run: number, res: number, v: number | null) =>
     change((q) => ({ ...q, runs: q.runs.map((r, i) => (i === run ? { ...r, y: r.y.map((o, n) => (n === res ? v : o)) } : r)) }));
+  const save = async (make: () => ReturnType<typeof download>) => {
+    try { await make(); } catch (e) { setMessage({ kind: "error", lines: [(e as Error).message] }); }
+  };
   const importFile = async (f: File) => {
     try {
       const m = matchResults(await api.sheetRead(f), p.factors, p.responses, p.runs);
@@ -53,8 +56,8 @@ export function Cases({ project: p, change }: { project: Project; change: (f: (p
       <header className="lead"><h2>Run these cases</h2><p>Type, paste or import the results, or let openDOE run the cases in the next step. {done} of {p.runs.length} cases finished.</p>
         <progress max={p.runs.length} value={done} aria-label="Finished cases" /></header>
       <div className="bar">
-        <button onClick={async () => { try { download(`${base}-cases.xlsx`, await api.sheetWrite({ title: p.name, ...caseTable(p), input_from: 2 + p.factors.length })); } catch (e) { setMessage({ kind: "error", lines: [(e as Error).message] }); } }}>Export to Excel</button>
-        <button onClick={() => { const t = caseTable(p); download(`${base}-cases.csv`, csv(t.header, t.rows), "text/csv"); }}>Export to CSV</button>
+        <button onClick={() => save(async () => download(`${base}-cases.xlsx`, await api.sheetWrite({ title: p.name, ...caseTable(p), input_from: 2 + p.factors.length })))}>Export to Excel</button>
+        <button onClick={() => save(() => { const t = caseTable(p); return download(`${base}-cases.csv`, csv(t.header, t.rows), "text/csv"); })}>Export to CSV</button>
         <button onClick={() => file.current?.click()}>Import results</button>
         <input ref={file} type="file" hidden accept=".xlsx,.xls,.ods,.csv,.txt" aria-label="Results file" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ""; }} />
         <button onClick={() => setExtra(p.factors.map(() => null))}>Add a case</button>

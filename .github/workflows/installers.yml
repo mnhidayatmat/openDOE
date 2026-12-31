@@ -30,25 +30,29 @@ jobs:
       - run: npm ci && npm run build
         working-directory: web
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked -p opendoe
+      - run: cargo build --release --locked -p opendoe-desktop
       - run: choco install nsis -y --no-progress
       - name: Make the installer
         shell: bash
         run: |
           mkdir -p target/dist
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/server/Cargo.toml | head -1)
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/desktop/Cargo.toml | head -1)
           MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/NSIS/makensis.exe" /WX "/DVERSION=${version%$'\r'}" packaging/windows/installer.nsi
       - name: Install, start and uninstall
         shell: pwsh
         run: |
           $dir = "$env:LOCALAPPDATA\Programs\openDOE"
           Start-Process (Get-Item target\dist\*-setup.exe).FullName -ArgumentList '/S' -Wait
-          $p = Start-Process "$dir\opendoe.exe" -PassThru
+          $p = Start-Process "$dir\openDOE.exe" -PassThru
           $page = Invoke-WebRequest http://localhost:4870 -MaximumRetryCount 10 -RetryIntervalSec 1
           if ($page.Content -notmatch '<title>openDOE</title>') { throw 'The page did not load.' }
-          Stop-Process $p; $p.WaitForExit()
+          for ($i = 0; $i -lt 30 -and -not $p.MainWindowHandle; $i++) { Start-Sleep 1; $p.Refresh() }
+          if ($p.MainWindowTitle -ne 'openDOE') { throw "No openDOE window: '$($p.MainWindowTitle)'" }
+          $second = Start-Process "$dir\openDOE.exe" -PassThru
+          if (-not $second.WaitForExit(15000)) { throw 'A second start did not hand over to the first window.' }
+          if (-not $p.CloseMainWindow() -or -not $p.WaitForExit(15000)) { throw 'The window did not close.' }
           Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
-          if (Test-Path "$dir\opendoe.exe") { throw 'The program is still there.' }
+          if (Test-Path "$dir\openDOE.exe") { throw 'The program is still there.' }
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: target/dist/*.exe, if-no-files-found: error }
   release:

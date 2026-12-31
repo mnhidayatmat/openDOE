@@ -1,6 +1,9 @@
-; makensis /DVERSION=0.2.0 packaging\windows\installer.nsi
+; makensis /DVERSION=0.3.0 packaging\windows\installer.nsi
 Unicode true
 !include MUI2.nsh
+!ifndef PROGRAM
+  !define PROGRAM "..\..\target\release\opendoe-desktop.exe"
+!endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\openDOE"
 
 Name "openDOE"
@@ -12,8 +15,7 @@ SetCompressor /SOLID lzma
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
-!define MUI_FINISHPAGE_RUN "$INSTDIR\opendoe.exe"
-!define MUI_FINISHPAGE_RUN_PARAMETERS "--open"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\openDOE.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Start openDOE"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
@@ -24,12 +26,23 @@ SetCompressor /SOLID lzma
 
 Section
   SetOutPath "$INSTDIR"
-  File "..\..\target\release\opendoe.exe"
+  ; An update can't replace the program while it runs.
+  ClearErrors
+  Delete "$INSTDIR\openDOE.exe"
+  IfErrors 0 +4
+    MessageBox MB_OK|MB_ICONEXCLAMATION "openDOE is still running. Quit it, then install again." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  File "/oname=openDOE.exe" "${PROGRAM}"
+  ; Only builds with the GNU tools need this file. Microsoft's tools put it inside the program.
+  !ifdef LOADER
+    File "/oname=WebView2Loader.dll" "${LOADER}"
+  !endif
   File "icon.ico"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   SetOutPath "$PROFILE"
-  CreateShortcut "$SMPROGRAMS\openDOE.lnk" "$INSTDIR\opendoe.exe" "--open" "$INSTDIR\icon.ico"
-  CreateShortcut "$DESKTOP\openDOE.lnk" "$INSTDIR\opendoe.exe" "--open" "$INSTDIR\icon.ico"
+  CreateShortcut "$SMPROGRAMS\openDOE.lnk" "$INSTDIR\openDOE.exe" "" "$INSTDIR\icon.ico"
+  CreateShortcut "$DESKTOP\openDOE.lnk" "$INSTDIR\openDOE.exe" "" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "${KEY}" "DisplayName" "openDOE"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\icon.ico"
@@ -42,13 +55,16 @@ SectionEnd
 ; Studies and simulation folders stay.
 Section "Uninstall"
   ClearErrors
-  Delete "$INSTDIR\opendoe.exe"
+  Delete "$INSTDIR\openDOE.exe"
   IfErrors 0 +3
-    MessageBox MB_OK|MB_ICONEXCLAMATION "openDOE is still running. Close its window, then uninstall again." /SD IDOK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "openDOE is still running. Quit it, then uninstall again." /SD IDOK
     Abort
+  Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\icon.ico"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
+  RMDir /r "$LOCALAPPDATA\openDOE\webview"
+  RMDir "$LOCALAPPDATA\openDOE"
   Delete "$SMPROGRAMS\openDOE.lnk"
   Delete "$DESKTOP\openDOE.lnk"
   DeleteRegKey HKCU "${KEY}"

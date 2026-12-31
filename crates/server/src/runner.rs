@@ -269,6 +269,10 @@ impl Programs {
     }
 }
 
+/// The desktop app has no console, so each solver would open one.
+#[cfg(windows)]
+const NO_WINDOW: u32 = 0x0800_0000;
+
 /// Ends a script and everything it started.
 async fn end(child: &mut Child) {
     #[cfg(unix)]
@@ -281,7 +285,7 @@ async fn end(child: &mut Child) {
     }
     #[cfg(windows)]
     if let Some(pid) = child.id() {
-        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).status().await;
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).creation_flags(NO_WINDOW).status().await;
     }
     let _ = child.kill().await;
 }
@@ -301,6 +305,8 @@ async fn execute(mut command: Command, dir: &Path, fresh: bool, limit: Option<f6
     command.stdout(out).stderr(err).kill_on_drop(true);
     #[cfg(unix)]
     command.process_group(0);
+    #[cfg(windows)]
+    command.creation_flags(NO_WINDOW);
     let mut child = match command.spawn() {
         Ok(c) => c,
         Err(e) => return Ended::Failed(format!("The solver could not be started: {e}")),

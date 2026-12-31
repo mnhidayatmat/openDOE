@@ -20,13 +20,16 @@ export function csv(header: string[], rows: Cell[][]): string {
   return "\ufeff" + [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }
 
-export function download(name: string, data: Uint8Array | string, type = "application/octet-stream") {
+/** Returns where the file went, or null if the user cancelled. */
+export async function download(name: string, data: Uint8Array | string, type = "application/octet-stream"): Promise<string | null> {
+  if (window.opendoeDesktop) return api.saveFile(name, data as BodyInit);
   const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return "your downloads";
 }
 
 const bytes = (dataUrl: string) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (c) => c.charCodeAt(0));
@@ -76,20 +79,20 @@ export async function render(f: Figure, format: Format, s: Style): Promise<Uint8
 }
 
 export async function exportFigure(f: Figure, format: Format, s: Style) {
-  download(`${f.id}.${format === "tiff" ? "tif" : format}`, await render(f, format, s));
+  await download(`${f.id}.${format === "tiff" ? "tif" : format}`, await render(f, format, s));
 }
 
 export async function exportAll(o: {
   name: string; figures: Figure[]; formats: Format[]; style: Style; files: Record<string, Uint8Array | string>;
   progress: (done: number, total: number) => void; cancelled: () => boolean;
-}): Promise<boolean> {
+}): Promise<string | null> {
   const out: AsyncZippable = {}, perFigure = o.formats.filter((f) => f !== "html");
   const total = o.figures.length * perFigure.length;
   let done = 0;
   for (const [i, f] of o.figures.entries()) {
     const stem = `${String(i + 1).padStart(2, "0")}-${f.id}`;
     for (const format of perFigure) {
-      if (o.cancelled()) return false;
+      if (o.cancelled()) return null;
       const ext = format === "tiff" ? "tif" : format;
       out[`${format === "csv" ? "figure-data" : `figures-${format}`}/${stem}.${ext}`] = [await render(f, format, o.style), { level: ["png", "tiff", "pdf"].includes(format) ? 0 : 6 }];
       o.progress(++done, total);
@@ -98,7 +101,6 @@ export async function exportAll(o: {
   if (o.formats.includes("html")) out["interactive-figures.html"] = strToU8(await interactive(o.figures, o.name));
   for (const [name, body] of Object.entries(o.files)) out[name] = typeof body === "string" ? strToU8(body) : body;
   const data = await new Promise<Uint8Array>((ok, bad) => zip(out, (e, d) => (e ? bad(e) : ok(d))));
-  if (o.cancelled()) return false;
-  download(`${o.name.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "") || "study"}.zip`, data, "application/zip");
-  return true;
+  if (o.cancelled()) return null;
+  return download(`${o.name.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "") || "study"}.zip`, data, "application/zip");
 }

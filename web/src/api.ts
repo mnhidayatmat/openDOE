@@ -46,5 +46,7 @@ export const api = {
     new Uint8Array(await (await call(`figure/${format}?dpi=${dpi}`, { method: "POST", body })).arrayBuffer()),
   sheetWrite: async (table: { title: string; header: string[]; rows: Cell[][]; input_from: number }) =>
     new Uint8Array(await (await send("sheet/write", table)).arrayBuffer()),
+  saveFile: async (name: string, body: BodyInit): Promise<string | null> =>
+    (await (await call(`window/save?name=${encodeURIComponent(name)}`, { method: "POST", body })).json()).path,
   sheetRead: async (file: File): Promise<Cell[][]> => (await call("sheet/read", { method: "POST", body: await file.arrayBuffer() })).json(),
 };

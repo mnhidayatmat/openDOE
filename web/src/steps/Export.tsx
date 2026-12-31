@@ -43,8 +43,8 @@ export function Export({ project: p, outcomes, hold, optimum, style, setStyle }:
     stop.current = false; setMessage(undefined); setProgress([0, 1]);
     try {
       const figures = await allFigures(p, outcomes, hold, optimum);
-      const ok = await exportAll({ name: p.name, figures, formats: chosen, style, files: files(p, outcomes, optimum), progress: (a, b) => setProgress([a, b]), cancelled: () => stop.current });
-      if (ok) setMessage({ kind: "good", text: `${figures.length} figures exported. The ZIP file is in your downloads.` });
+      const saved = await exportAll({ name: p.name, figures, formats: chosen, style, files: files(p, outcomes, optimum), progress: (a, b) => setProgress([a, b]), cancelled: () => stop.current });
+      if (saved) setMessage({ kind: "good", text: `${figures.length} figures exported to ${saved}.` });
     } catch (e) { setMessage({ kind: "error", text: (e as Error).message }); }
     setProgress(undefined);
   };
@@ -65,7 +65,7 @@ export function Export({ project: p, outcomes, hold, optimum, style, setStyle }:
         <p className="hint">3D surfaces stay pictures inside SVG and PDF files. They are drawn at high resolution to keep them sharp.</p>
       </section>
       {ready < p.responses.length && <Note kind="warn">{ready} of {p.responses.length} results have a fitted equation. Only those get figures.</Note>}
-      {!optimum && <Note>Run the search in step 5 to include the goal maps and proposed designs.</Note>}
+      {!optimum && <Note>Run the search in step 6 to include the goal maps and proposed designs.</Note>}
       {progress ? <div className="inline"><progress max={progress[1]} value={progress[0]} aria-label="Export progress" /><span>{progress[0]} of {progress[1]} files</span><button onClick={() => { stop.current = true; }}>Cancel</button></div>
         : <button className="primary" disabled={!ready || !chosen.length} onClick={run}>Export all as ZIP</button>}
       {message && <Note kind={message.kind}>{message.text}</Note>}

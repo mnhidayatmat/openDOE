@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { renameIn } from "../link.ts";
 import { NumInput, Note } from "../ui.tsx";
@@ -24,6 +24,17 @@ export function Setup({ project, change, done }: { project: Project; change: (f:
   const sameCases = hasRuns && JSON.stringify([factors.map((f) => [f.min, f.max]), { ...design, half }]) ===
     JSON.stringify([project.factors.map((f) => [f.min, f.max]), project.design]);
 
+  // Without a case table there is nothing to replace, so the entries are saved while typing.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (hasRuns) return;
+    change((p) => ({
+      ...p, factors: factors.map(({ name, unit, min, max }) => ({ name, unit, min, max })), responses: responses.map(({ name, unit }) => ({ name, unit })), design,
+      terms: responses.map(() => null), goals: responses.map(() => newGoal()), fixed: factors.map(() => null),
+    }));
+  }, [factors, responses, design]);
+
   const patch = (i: number, v: Partial<Factor>) => setFactors(factors.map((f, n) => (n === i ? { ...f, ...v } : f)));
   const save = async (confirmed = false) => {
     setError("");
@@ -43,7 +54,7 @@ export function Setup({ project, change, done }: { project: Project; change: (f:
         runs: sameCases ? p.runs.map((r) => ({ ...r, y: rs.map((q) => (q.from < 0 ? null : r.y[q.from])) }))
           : made.map(({ kind, fit, x }) => ({ kind, fit, x, y: rs.map(() => null) })),
         terms: rs.map((q) => (sameCases && q.from >= 0 ? p.terms[q.from] : null)),
-        goals: rs.map((q) => (q.from >= 0 ? p.goals[q.from] : newGoal())),
+        goals: rs.map((q) => (p.goals[q.from] ?? newGoal())),
         fixed: sameCases ? p.fixed : fs.map(() => null),
         ...(p.link && { link: { ...renameIn(p.link, p.factors, named), outputs: rs.map((q) => p.link!.outputs[q.from] ?? null) } }),
       }));
@@ -74,7 +85,8 @@ export function Setup({ project, change, done }: { project: Project; change: (f:
         {k >= 5 && <Note kind="warn">With {k} variables the case count grows quickly. Consider dropping weak variables first.</Note>}
       </section>
       <section>
-        <h3>Results from each simulation</h3>
+        <h3>What will you measure?</h3>
+        <p className="hint">Just the name and unit. The values come after the cases are run.</p>
         <div className="scroll"><table className="form">
           <thead><tr><th>Name</th><th>Unit</th><th /></tr></thead>
           <tbody>{responses.map((r, i) => (

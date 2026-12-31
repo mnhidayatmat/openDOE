@@ -1,6 +1,6 @@
 # openDOE
 
-A web app for parametric optimisation of simulations. It plans the cases, fits a response surface to your results and proposes the best design for your goals. It runs on your own computer.
+A desktop app for parametric optimisation of simulations, for macOS and Windows. It plans the cases, fits a response surface to your results and proposes the best design for your goals. It runs on your own computer.
 
 1. **Variables**: enter a minimum and maximum for each variable (2 to 6). The centre is calculated.
 2. **Cases**: a central composite design (CCD) table. Export it to Excel or CSV, or type, paste and import results that you already have.
@@ -14,10 +14,12 @@ The ventilation study is made-up sample data. The OpenFOAM and openFLOW examples
 
 ## Install
 
-Get the installer from the Releases page of this repository, when a release is published. openDOE opens in your browser.
+Get the installer from the Releases page of this repository, when a release is published. openDOE opens in its own window.
 
-- **macOS 11 or newer**: open the `.dmg` and drag openDOE to Applications. The app isn't signed by an Apple developer account, so macOS blocks the first start: open **System Settings > Privacy & Security** and choose **Open Anyway**. Quit openDOE from the Dock.
-- **Windows (64-bit)**: run the `-windows-setup.exe` file. If SmartScreen shows a warning, choose **More info > Run anyway**. Keep the openDOE window open while you work, and close it to quit.
+- **macOS 11 or newer**: open the `.dmg` and drag openDOE to Applications. The app isn't signed by an Apple developer account, so macOS blocks the first start: open **System Settings > Privacy & Security** and choose **Open Anyway**.
+- **Windows (64-bit)**: run the `-windows-setup.exe` file. If SmartScreen shows a warning, choose **More info > Run anyway**. The window needs the Microsoft Edge WebView2 Runtime, which Windows 11 and updated Windows 10 already have.
+
+Closing the window quits openDOE. It saves your last changes, and asks first if simulations are running. On macOS, messages go to `~/Library/Logs/openDOE.log`.
 
 Removing openDOE keeps your studies and simulation folders.
 
@@ -28,14 +30,14 @@ Needs Rust and Node.js 24 or newer.
 ```sh
 cd web && npm ci && npm run build && cd ..
 cargo build --release
-./target/release/opendoe
+./target/release/opendoe-desktop
 ```
 
-Open http://localhost:4870. Build `web` first, because the program includes the built pages.
+To use a browser instead, for example on Linux, start `./target/release/opendoe` and open http://localhost:4870. Build `web` first, because the program includes the built pages.
 
 | Setting | Default |
 | --- | --- |
-| `OPENDOE_PORT` | `4870` |
+| `OPENDOE_PORT` | `4870`. The desktop app takes another one if a different program uses it |
 | `OPENDOE_DB` | `openDOE/studies.db` in your user data folder |
 | `OPENDOE_RUNS` | `openDOE-runs` in your home folder. OpenFOAM needs a path without spaces |
 
@@ -83,12 +85,13 @@ cd web && npm test
 ## Make the installers
 
 - macOS: build `web`, then run `packaging/macos/build.sh`. The `.dmg` is saved in `target/dist`.
-- Both systems: start the **Installers** workflow on GitHub, or push a tag such as `v0.2.0` to get a draft release with both files.
+- Both systems: start the **Installers** workflow on GitHub, or push a tag such as `v0.3.0` to get a draft release with both files.
 
 ## Layout
 
 - `crates/core`: designs, regression, ANOVA and optimiser
 - `crates/server`: local web server, solver runs, storage, Excel files and figure conversion
+- `crates/desktop`: window, menus, save dialogs and quitting of the desktop app
 - `web`: React interface and Plotly figures
 - `packaging`: macOS app and Windows installer
 - `examples`: OpenFOAM and openFLOW example cases, included in the program

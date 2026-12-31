@@ -96,7 +96,8 @@ function Study({ id }: { id: string }) {
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (pending.current) { flush(); e.preventDefault(); } };
     addEventListener("beforeunload", warn);
-    return () => { removeEventListener("beforeunload", warn); flush(); };
+    window.opendoeFlush = async () => { await flush(); return !pending.current; };
+    return () => { removeEventListener("beforeunload", warn); window.opendoeFlush = undefined; flush(); };
   }, [flush]);
 
   const [status, setStatus] = useState<RunStatus>();
