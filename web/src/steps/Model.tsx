@@ -35,13 +35,18 @@ export function Model({ project: p, outcomes, response, setResponse, change }: {
   const dropped = all.filter((t) => !kept.some((k) => same(k, t)));
   const simplify = async () => { setError(""); try { setTerms(await api.simplify(p, response)); } catch (e) { setError((e as Error).message); } };
   const v = fit && verdict(fit);
+  // With too few finished cases, offer the largest equation they can support: first without the curves, then straight lines only.
+  const finished = p.runs.filter((r) => r.fit && Number.isFinite(r.y[response])).length;
+  const smaller = kept.length + 1 > finished
+    ? [kept.filter((t) => !t.includes(2)), kept.filter((t) => t.filter(Boolean).length === 1 && !t.includes(2))].find((t) => t.length && t.length < kept.length && t.length + 1 <= finished)
+    : undefined;
 
   return (
     <>
       <header className="lead"><h2>Does the equation follow the simulation?</h2><p>{start ? "The equation starts with the terms that your screening method supports. Use a response surface method for a full curved equation." : "A curved (quadratic) equation is fitted to the finished cases."}</p></header>
       {tabs}
       {error && <Note kind="error">{error}</Note>}
-      {out.error !== undefined && <Note kind="warn">{out.error}{changed && <> {restore}</>}</Note>}
+      {out.error !== undefined && <Note kind="warn">{out.error}{smaller ? <> {smaller.some((t) => t.filter(Boolean).length > 1) ? "Without the curved terms" : "With straight lines only"}, the equation needs {smaller.length + 1} cases. <button onClick={() => setTerms(smaller)}>Use the simpler equation</button></> : changed && <> {restore}</>}</Note>}
       {fit && v && <>
         <Note kind={v.kind}>{v.text}</Note>
         <dl className="stats">

@@ -9,11 +9,13 @@ export function NumInput({ value, onChange, label, placeholder, className = "", 
 }) {
   const shown = value === null || Number.isNaN(value) ? "" : String(value);
   const [text, setText] = useState(shown);
+  const box = useRef<HTMLInputElement>(null);
   const parse = (s: string) => { const t = s.trim().replace("−", "-"); return t === "" ? null : Number(t); };
-  useEffect(() => { if (!Object.is(parse(text) ?? null, value === null || Number.isNaN(value) ? null : value)) setText(shown); }, [shown]);
+  // An emptied field that the study fills with a default stays empty while it is being typed in, so "0" doesn't become "00".
+  useEffect(() => { if (!Object.is(parse(text) ?? null, value === null || Number.isNaN(value) ? null : value) && !(text.trim() === "" && document.activeElement === box.current)) setText(shown); }, [shown]);
   const now = parse(text), bad = now !== null && !Number.isFinite(now);
   return (
-    <input {...rest} className={`num ${className}`} inputMode="decimal" aria-label={label} aria-invalid={bad} title={bad ? "Enter a number, with a point for decimals" : undefined}
+    <input {...rest} ref={box} className={`num ${className}`} inputMode="decimal" aria-label={label} aria-invalid={bad} title={bad ? "Enter a number, with a point for decimals" : undefined}
       placeholder={placeholder} value={text}
       onChange={(e) => { setText(e.target.value); const v = parse(e.target.value); onChange(v === null || Number.isFinite(v) ? v : null); }} />
   );

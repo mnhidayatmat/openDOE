@@ -21,7 +21,10 @@ export interface Project {
 
 export type Solver = "openfoam" | "openflow" | "scflow";
 export interface Mark { file: string; line: number; index: number; old: string; expr: string }
-export interface Output { file: string; read: "table" | "text"; column: number; rows: number; find: string; convert: string }
+export type MeasureKind = "average" | "flow_average" | "flow_rate" | "force";
+/** A result that openDOE measures itself; for a force the field is x, y or z. */
+export interface Measure { kind: MeasureKind; field: string; region: string }
+export interface Output { measure?: Measure | null; file: string; read: "table" | "text"; column: number; rows: number; find: string; convert: string }
 export interface Link {
   solver: Solver; template: string; marks: Mark[]; run: string; after: string;
   remote: boolean; parallel: number; minutes: number | null; outputs: (Output | null)[];
@@ -31,7 +34,12 @@ export interface CaseStatus {
   started: number; finished: number; message: string | null; warnings: string[]; y: (number | null)[]; outdated: boolean; stamp: string;
 }
 export interface RunStatus { dir: string; cases: CaseStatus[]; problem: string | null }
-export interface Inspection { problem: string | null; files: string[]; formulas: [string, string[]][]; run: string; after: string }
+/** A number of the case file in plain words. */
+export interface Setting { group: string; label: string; unit: string; file: string; line: number; index: number; value: string }
+export interface Inspection {
+  problem: string | null; files: string[]; formulas: [string, string[]][]; run: string; after: string;
+  checks: { ok: boolean; text: string }[]; settings: Setting[]; regions: string[]; fields: string[];
+}
 export interface Preview {
   file: string; header: string | null; columns: [number | null, string, string | null][]; rows: number; tail: string; value: number | null; problem: string | null;
 }
