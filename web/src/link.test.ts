@@ -41,3 +41,21 @@ test("result files and numbers in text", () => {
   assert.deepEqual(pickText(line, 1), { find: "total    (", column: 2 });
   assert.equal(pickText("5 6", 1), undefined);
 });
+
+test("measures, suggestions and times", async () => {
+  const { describeMeasure, newMeasure, suggestions, describeMark, about, caseTime } = await import("./link.ts");
+  assert.equal(describeMeasure({ kind: "average", field: "PRES", region: "inlet" }), "average pressure on inlet");
+  assert.equal(describeMeasure({ kind: "force", field: "y", region: "@PartSurface_duct" }), "force in y on walls of duct");
+  assert.deepEqual(newMeasure("force", ["PRES"], ["inlet"], { kind: "average", field: "VEL", region: "outlet" }).measure, { kind: "force", field: "x", region: "outlet" });
+  assert.deepEqual(newMeasure("average", ["PRES"], ["inlet"]).measure, { kind: "average", field: "PRES", region: "inlet" });
+  const setting = (label: string, unit: string, line: number) => ({ group: "inlet (velocity)", label, unit, file: "a.sph", line, index: 0, value: "1" });
+  const settings = [setting("Speed", "m/s", 3), setting("Turbulence intensity", "%", 4), setting("Turbulence intensity", "%", 9)];
+  const factors = [{ name: "Inlet speed", unit: "m/s", min: 0, max: 1 }, { name: "Intensity", unit: "%", min: 0, max: 1 }, { name: "Other", unit: "", min: 0, max: 1 }];
+  const found = suggestions(settings, factors, [{ file: "a.sph", line: 4, index: 0, old: "1", expr: "x" }], () => false);
+  assert.deepEqual(found.map((s) => s?.line), [3, 9, undefined]);
+  assert.deepEqual(suggestions(settings, factors, [], (n) => n === "Inlet_speed").map((s) => s?.line), [undefined, 4, undefined]);
+  assert.equal(describeMark({ file: "a.sph", line: 3, index: 0, old: "1", expr: "x" }, settings), "inlet (velocity) › Speed");
+  assert.equal(describeMark({ file: "b", line: 0, index: 0, old: "1", expr: "x" }, settings), "b, line 1");
+  assert.equal(about(132000, 4, 1), "about 9 min");
+  assert.equal(caseTime({ dir: "", problem: null, cases: [status({ started: 1000, finished: 61000 }), status({ state: "running", started: 5 })] }), 60000);
+});

@@ -552,7 +552,7 @@ impl Runner {
                     r.message = (!problems.is_empty()).then(|| problems.join(" "));
                     write_record(&dir, &r);
                 } else if r.state == State::Done && r.after != after && r.message.is_none() {
-                    r.message = Some("The commands after the run changed. Read the results again.".into());
+                    r.message = Some("How the results are read changed. Read the results again.".into());
                 }
                 let stamp = if r.state == State::Done { format!("{}-{}", r.finished, r.outputs) } else { String::new() };
                 Status { record: r, outdated, stamp }

@@ -3,7 +3,7 @@
 A desktop app for parametric optimisation of simulations, for macOS and Windows. It plans the cases, fits a response surface to your results and proposes the best design for your goals. It runs on your own computer.
 
 1. **Variables**: enter a minimum and maximum for each variable (2 to 6). The centre is calculated.
-2. **Cases**: a table from the method that you choose, with a picture of how its cases are arranged. The methods are central composite (CCD), Box–Behnken, Doehlert, three-level factorial, D-optimal, Latin hypercube, two-level factorial, Plackett–Burman and Taguchi. Export it to Excel or CSV, or type, paste and import results that you already have.
+2. **Cases**: a table from the method that you choose, with a picture of how its cases are arranged. The methods are central composite (CCD), Box–Behnken, Doehlert, three-level factorial, D-optimal, Latin hypercube, two-level factorial, Plackett–Burman and Taguchi. Changing the method or the limits keeps the results of cases that the new table repeats, such as the corners and centre when a two-level factorial becomes a central composite design. Export it to Excel or CSV, or type, paste and import results that you already have.
 3. **Simulate**: link a prepared OpenFOAM, openFLOW or scFLOW case, run every case and read the results back.
 4. **Model**: quadratic equation, ANOVA, R², adjusted and predicted R², and the error on check cases.
 5. **Plots**: 2D contour, 3D surface, main effects, interaction, Pareto, predicted against simulated, residuals and normal plot.
@@ -45,16 +45,16 @@ The program accepts connections from this computer only and has no sign-in. Do n
 
 ## Link a solver
 
-1. **Case**: choose the solver and the folder of one case that already works. openDOE only works on copies of it. It suggests the commands, and you can change them.
-2. **Variables**: click a number in a case file and give it a variable or a formula, such as `Angle * 2` or `Speed * cosd(30)`. You can also write `{{Speed}}` or `{{Slot_opening / 2}}` in any text file of the case or in a command.
-3. **Run**: run one case first, then the others.
-4. **Results**: click the number you need in a result file of the finished case. openDOE reads the same place in every case.
+1. **Case**: choose the solver and the base case, the folder of one case that already runs. openDOE only works on copies of it. It checks the folder, for example that the mesh is there, and fills in the run command. The commands stay hidden until you need an extra step.
+2. **What changes**: for openFLOW and scFLOW, openDOE lists the settings of the `.sph` file in words, such as "inlet › Speed into the face: 1 m/s", and suggests one for each variable with the same unit. Choose a variable or a formula, such as `Angle * 2` or `Speed * cosd(30)`, for each setting you want to change. For anything else, click a number in the whole file, or write `{{Speed}}` or `{{Slot_opening / 2}}` in any text file of the case or in a command.
+3. **What to measure**: for openFLOW and scFLOW, choose a measurement for each result, such as the average pressure on `inlet`, the flow rate through `outlet` or the force in x on a wall. This works before any case has run; openDOE runs `openflow-post` itself. A result can also come from a file: click its number in a finished case, and openDOE reads the same place in every case.
+4. **Run**: run one case first. openDOE shows its results and how long the others will take, then runs the rest.
 
 | Solver | Suggested run command | Results |
 | --- | --- | --- |
 | OpenFOAM | `Allrun`, or the mesh commands and the solver from `controlDict` | tables in `postProcessing`, or the log |
-| openFLOW | `openflow-sol --case NAME.sph --no-vtk` | `openflow-post` report |
-| scFLOW | `JobLauncher_Bx64.exe -integrated_hpc NAME.sph 1` | `openflow-post` report of the last `NAME_<cycle>.fph` |
+| openFLOW | `openflow-sol --case NAME.sph --no-vtk` | measured with `openflow-post`, or a file |
+| scFLOW | `JobLauncher_Bx64.exe -integrated_hpc NAME.sph 1` | measured with `openflow-post` in the last `NAME_<cycle>.fph`, or a file |
 
 `{{latest:NAME_*.fph}}` in a command after the run stands for the newest file that matches.
 
@@ -64,7 +64,9 @@ openFLOW ends with an error when a run doesn't converge, so openDOE marks that c
 
 scFLOW runs on Windows. Conditions in the `.sph` file, such as a speed or an angle, can be linked directly. The mesh is in the `.gph` file, so a variable that changes the geometry needs your own command before the solver that makes the mesh again, for example a scFLOWpre macro.
 
-Running scFLOW itself has not been tested yet.
+The case folder needs both the `.sph` and the `.gph` file. Saving the solver files in scFLOWpre writes only the `.sph`, so save the mesh as well (`SavePolyFile` in a macro).
+
+Tested with Cradle CFD 2025.1 on Windows 11: a duct with the inlet speed and turbulence intensity linked from the settings list, and the average pressure on the inlet measured in each case.
 
 ### Run on another computer
 

@@ -40,8 +40,57 @@ pub enum Read {
     Text,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MeasureKind {
+    /// Area-weighted average of a field on a region.
+    Average,
+    /// Mass-flow-weighted average of a field on a region.
+    FlowAverage,
+    FlowRate,
+    /// One component of the force on a region; the field is x, y or z.
+    Force,
+}
+
+/// A result that openDOE measures itself with openflow-post, so nobody has to write the command.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Measure {
+    pub kind: MeasureKind,
+    #[serde(default)]
+    pub field: String,
+    pub region: String,
+}
+
+impl Measure {
+    fn args(&self, force: &str) -> String {
+        let region = format!("\"{}\"", self.region);
+        match self.kind {
+            MeasureKind::Average => format!("--average {region} {}", self.field),
+            MeasureKind::FlowAverage => format!("--flow-average {region} {}", self.field),
+            MeasureKind::FlowRate => format!("--flow-rate {region}"),
+            MeasureKind::Force => format!("--force {region}{force}"),
+        }
+    }
+    /// The text before the number in the report, and which number after it.
+    fn find(&self) -> (String, usize) {
+        let (field, region) = (&self.field, &self.region);
+        match self.kind {
+            // The leading spaces keep the flow-weighted line from matching.
+            MeasureKind::Average => (format!("  average of '{field}' on '{region}':"), 1),
+            MeasureKind::FlowAverage => (format!("flow-weighted average of '{field}' on '{region}':"), 1),
+            MeasureKind::FlowRate => (format!("flow rate through '{region}':"), 1),
+            // rho and mu come first, then the pressure, viscous and total vectors.
+            MeasureKind::Force => (format!("force on '{region}'"), 9 + ["x", "y", "z"].iter().position(|a| a == field).unwrap_or(0)),
+        }
+    }
+}
+
+pub const REPORT: &str = "openDOE-report.txt";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Output {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure: Option<Measure>,
     pub file: String,
     #[serde(default)]
     pub read: Read,
@@ -55,6 +104,19 @@ pub struct Output {
     /// Formula applied to the number, called `value`.
     #[serde(default)]
     pub convert: String,
+}
+
+impl Output {
+    /// A measured result is read from openDOE's own report.
+    fn resolved(&self) -> Output {
+        match &self.measure {
+            None => self.clone(),
+            Some(m) => {
+                let (find, column) = m.find();
+                Output { measure: None, file: REPORT.into(), read: Read::Text, column, rows: 1, find, convert: self.convert.clone() }
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -212,10 +274,38 @@ impl Link {
         Ok(digest(&(self.solver, &self.template, places, r.marks, r.run)))
     }
     pub fn after_id(&self) -> String {
-        digest(&self.after)
+        let m = self.measures();
+        // Studies without measured results keep the id they had before measuring existed.
+        if m.is_empty() { digest(&self.after) } else { digest(&(&self.after, m)) }
     }
     pub fn outputs_id(&self) -> String {
         digest(&self.outputs)
+    }
+
+    fn measures(&self) -> Vec<&Measure> {
+        self.outputs.iter().flatten().filter_map(|o| o.measure.as_ref()).collect()
+    }
+
+    /// The openflow-post command that writes every measured result, run after the user's own commands.
+    fn measure_command(&self, dir: &Path) -> Result<String, String> {
+        let m = self.measures();
+        if m.is_empty() {
+            return Ok(String::new());
+        }
+        if self.solver == Solver::OpenFoam {
+            return Err("Measured results need an openFLOW or scFLOW case. Read them from a file instead.".into());
+        }
+        let (name, case) = crate::sph::find(dir).ok_or("There is no .sph case file, so the results can't be measured.")?;
+        let stem = case.results.unwrap_or_else(|| name.trim_end_matches(".sph").to_string());
+        let fph = if self.solver == Solver::ScFlow { format!("{{{{latest:{stem}_*.fph}}}}") } else { format!("{stem}.fph") };
+        // The force needs the fluid's density and viscosity, which this case may have had changed.
+        let force = match (case.density, case.viscosity) {
+            (Some(rho), Some(mu)) => format!(" {} {}", number(rho), number(mu)),
+            (Some(rho), None) => format!(" {}", number(rho)),
+            _ => String::new(),
+        };
+        let args: Vec<String> = m.iter().map(|m| m.args(&force)).collect();
+        Ok(format!("openflow-post \"{fph}\" {} > {REPORT}", args.join(" ")))
     }
 
     fn after_text(&self, names: &Named, dir: &Path) -> Result<String, String> {
@@ -226,7 +316,16 @@ impl Link {
             })
         };
         let text = fill(self.after.as_bytes(), &mut Scope::new(names), &latest).map_err(|e| format!("Commands after the run: {e}"))?;
-        Ok(String::from_utf8_lossy(&text).into_owned())
+        let mut text = String::from_utf8_lossy(&text).into_owned();
+        let measure = self.measure_command(dir)?;
+        if !measure.is_empty() {
+            let measure = fill(measure.as_bytes(), &mut Scope::new(names), &latest).map_err(|e| format!("Measured results: {e}"))?;
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push('\n');
+            }
+            text.push_str(&String::from_utf8_lossy(&measure));
+        }
+        Ok(text)
     }
 
     /// Writes the script with the commands that follow the run. Returns false when there are none.
@@ -402,6 +501,7 @@ impl Link {
 
     /// Reads one result. The second value is a warning for the user.
     fn read_output(&self, o: &Output, dir: &Path) -> Result<(f64, Option<String>), String> {
+        let o = &o.resolved();
         let path = newest(dir, &o.file)?;
         let text = read_text(&path)?;
         let column = o.column.max(1);
@@ -487,7 +587,8 @@ impl Link {
         None
     }
 
-    pub fn inspect(&self) -> Result<Inspection, String> {
+    /// Looks at a case folder: what to run, what can be changed, and what is missing. `post` is the folder of openflow-post.
+    pub fn inspect(&self, post: Option<&Path>) -> Result<Inspection, String> {
         let dir = Path::new(&self.template);
         if !dir.is_dir() {
             return Err("This folder does not exist.".into());
@@ -497,8 +598,9 @@ impl Link {
         files.sort();
         let has = |f: &str| files.iter().any(|x| x == f);
         let mut run = Vec::new();
-        let mut after = String::new();
+        let after = String::new();
         let mut problem = None;
+        let (mut checks, mut settings, mut regions, mut fields) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         match self.solver {
             Solver::OpenFoam => {
                 let control = fs::read_to_string(dir.join("system/controlDict")).unwrap_or_default();
@@ -529,35 +631,39 @@ impl Link {
                     }
                 }
             }
-            Solver::OpenFlow | Solver::ScFlow => {
-                let mut cases = files.iter().filter(|f| f.ends_with(".sph"));
-                match cases.next() {
-                    None => problem = Some("There is no .sph case file in this folder. Export the solver files first.".to_string()),
-                    Some(f) => {
-                        let stem = f.trim_end_matches(".sph");
-                        let field = fs::read(dir.join(f)).ok().and_then(|t| {
-                            let text = String::from_utf8_lossy(&t).into_owned();
-                            let mut l = text.lines().map(str::trim).skip_while(|l| *l != "FPH").skip(1);
-                            l.next().filter(|n| !n.is_empty()).map(|n| n.trim_end_matches(".fph").to_string())
-                        });
-                        let field = field.unwrap_or_else(|| stem.to_string());
-                        if self.solver == Solver::OpenFlow {
-                            run.push(format!("openflow-sol --case \"{f}\" --no-vtk"));
-                            after = format!("openflow-post \"{field}.fph\" > report.txt");
-                        } else {
-                            run.push(format!("JobLauncher_Bx64.exe -integrated_hpc \"{f}\" 1"));
-                            after = format!("openflow-post \"{{{{latest:{field}_*.fph}}}}\" > report.txt");
-                        }
+            Solver::OpenFlow | Solver::ScFlow => match crate::sph::find(dir) {
+                None => problem = Some("There is no .sph case file in this folder. Export the solver files first.".to_string()),
+                Some((f, case)) => {
+                    // openDOE measures the results itself, so no command is needed after the run.
+                    if self.solver == Solver::OpenFlow {
+                        run.push(format!("openflow-sol --case \"{f}\" --no-vtk"));
+                    } else {
+                        run.push(format!("JobLauncher_Bx64.exe -integrated_hpc \"{f}\" 1"));
                     }
+                    checks.push(Check { ok: true, text: format!("{f}: the case settings") });
+                    let mesh = case.mesh.clone().unwrap_or_else(|| f.replace(".sph", ".gph"));
+                    let path = dir.join(&mesh);
+                    let read = post.filter(|p| p.join(crate::sph::POST).is_file()).and_then(|p| crate::sph::mesh(p, &path));
+                    if path.is_file() {
+                        let size = read.as_ref().map(|m| format!(", {} cells", thousands(m.cells))).unwrap_or_default();
+                        checks.push(Check { ok: true, text: format!("{mesh}: the mesh{size}") });
+                    } else if self.solver == Solver::ScFlow {
+                        checks.push(Check { ok: false, text: format!("{mesh}: the mesh is not in this folder. Save it from scFLOWpre next to the case file.") });
+                    } else {
+                        checks.push(Check { ok: false, text: format!("{mesh}: the mesh is not in this folder. Add it, or a run command that makes it.") });
+                    }
+                    regions = read.map(|m| m.regions).filter(|r| !r.is_empty()).unwrap_or(case.regions);
+                    settings = case.settings;
+                    fields = case.fields;
                 }
-            }
+            },
         }
         let texts: Vec<_> = files.into_iter().filter(|f| !f.starts_with("constant/polyMesh/") && is_text(&dir.join(f))).take(2000).collect();
         let formulas = texts.iter().filter_map(|f| {
             let found = formulas(&fs::read(dir.join(f)).ok()?);
             (!found.is_empty()).then(|| (f.clone(), found))
         }).collect();
-        Ok(Inspection { problem, files: texts, formulas, run: run.join("\n"), after })
+        Ok(Inspection { problem, files: texts, formulas, run: run.join("\n"), after, checks, settings, regions, fields })
     }
 }
 
@@ -569,6 +675,32 @@ pub struct Inspection {
     formulas: Vec<(String, Vec<String>)>,
     run: String,
     after: String,
+    /// What was found in the folder, good or missing.
+    checks: Vec<Check>,
+    /// Numbers of the case file in plain words, for openFLOW and scFLOW.
+    settings: Vec<crate::sph::Setting>,
+    /// Boundary regions that results can be measured on.
+    regions: Vec<String>,
+    /// Fields that results can be measured from.
+    fields: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct Check {
+    ok: bool,
+    text: String,
+}
+
+fn thousands(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 #[derive(Serialize)]
@@ -613,6 +745,7 @@ pub struct Preview {
 
 /// Shows what a result file holds, for picking the right number.
 pub fn preview(link: &Link, dir: &Path, o: &Output) -> Result<Preview, String> {
+    let o = &o.resolved();
     let path = newest(dir, &o.file)?;
     let text = read_text(&path)?;
     let rows: Vec<_> = text.lines().filter(|l| data_line(l)).collect();
@@ -846,7 +979,7 @@ mod tests {
             remote: false,
             parallel: 1,
             minutes: None,
-            outputs: vec![Some(Output { file: "postProcessing/p/*/v.dat".into(), read: Read::Table, column: 3, rows: 0, find: String::new(), convert: "-value*2".into() })],
+            outputs: vec![Some(Output { measure: None, file: "postProcessing/p/*/v.dat".into(), read: Read::Table, column: 3, rows: 0, find: String::new(), convert: "-value*2".into() })],
         }
     }
 
@@ -899,14 +1032,37 @@ mod tests {
     }
 
     #[test]
+    fn measured_results() {
+        let dir = std::env::temp_dir().join(format!("opendoe-measure-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("duct.sph"), "FPH\nduct\n#\nPROPERTY\n    1 general air\n        density\n          incompressible\n            1.2\n#\n").unwrap();
+        fs::write(dir.join("duct_100.fph"), "").unwrap();
+        let measure = |kind, field: &str, region: &str| Some(Output { measure: Some(Measure { kind, field: field.into(), region: region.into() }), file: String::new(), read: Read::Text, column: 1, rows: 1, find: String::new(), convert: String::new() });
+        let mut l = link(&dir);
+        l.solver = Solver::ScFlow;
+        l.after = String::new();
+        let before = l.after_id();
+        l.outputs = vec![measure(MeasureKind::Average, "PRES", "inlet"), measure(MeasureKind::FlowAverage, "PRES", "inlet"), measure(MeasureKind::Force, "y", "wall")];
+        assert_ne!(l.after_id(), before);
+        assert_eq!(
+            l.after_text(&vec![], &dir).unwrap(),
+            "openflow-post \"duct_100.fph\" --average \"inlet\" PRES --flow-average \"inlet\" PRES --force \"wall\" 1.2 > openDOE-report.txt"
+        );
+        fs::write(dir.join(REPORT), "  average of 'PRES' on 'inlet': 0.5\n  flow-weighted average of 'PRES' on 'inlet': 0.7\n  force on 'wall' (rho 1.2, mu 0):\n    pressure (1 2 3)\n    viscous  (0 0.5 0)\n    total    (1 2.5 3)\n").unwrap();
+        let names = ["a".to_string(), "b".to_string(), "c".to_string()];
+        assert_eq!(l.read_all(&names, &dir).0, [Some(0.5), Some(0.7), Some(2.5)]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn text_and_drift() {
         let dir = std::env::temp_dir().join(format!("opendoe-read-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let l = link(&dir);
         fs::write(dir.join("r.txt"), "total (1 2 3)\n total (4 -5e-1 6)\n").unwrap();
-        let mut o = Output { file: "r.txt".into(), read: Read::Text, column: 2, rows: 0, find: "total".into(), convert: String::new() };
+        let mut o = Output { measure: None, file: "r.txt".into(), read: Read::Text, column: 2, rows: 0, find: "total".into(), convert: String::new() };
         assert_eq!(l.read_output(&o, &dir).unwrap().0, -0.5);
-        o = Output { file: "t.csv".into(), read: Read::Table, column: 2, rows: 0, find: String::new(), convert: String::new() };
+        o = Output { measure: None, file: "t.csv".into(), read: Read::Table, column: 2, rows: 0, find: String::new(), convert: String::new() };
         fs::write(dir.join("t.csv"), (1..=40).map(|i| format!("{i},{i}\n")).collect::<String>()).unwrap();
         let (v, w) = l.read_output(&o, &dir).unwrap();
         assert!(v == 40.0 && w.unwrap().contains("still changing"));

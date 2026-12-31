@@ -149,3 +149,13 @@ code, .mono { font: 13px/1.6 ui-monospace, Menlo, monospace; overflow-wrap: anyw
 .state.done { color: var(--teal); }
 .state.none, .state.queued { color: var(--soft); font-weight: 400; }
 .log { width: 100%; max-height: 380px; overflow: auto; margin: 0; background: #17232a; color: #e4ebee; border-radius: 8px; padding: 12px 14px; font: 12.5px/1.55 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.checks li::before { content: "✓"; color: var(--teal); font-weight: 700; margin-right: 8px; }
+.checks li.bad { color: var(--red); }
+.checks li.bad::before { content: "✗"; color: var(--red); }
+.missing { color: var(--orange); }
+table.settings tr.group th { text-align: left; padding-top: 16px; color: var(--soft); font-weight: 600; font-size: 13px; }
+table.settings tr.on td:first-child { font-weight: 600; }
+.picker { display: grid; gap: 10px; width: 100%; }
+.listing { overscroll-behavior: contain; }

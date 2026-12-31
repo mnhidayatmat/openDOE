@@ -1,4 +1,4 @@
-import { quadraticTerms, type DesignSpec, type Method, type Term } from "./types.ts";
+import { quadraticTerms, type DesignSpec, type Method, type Run, type Term } from "./types.ts";
 
 type Model = "quadratic" | "interactions" | "squares" | "linear";
 export interface MethodInfo {
@@ -51,4 +51,34 @@ export function startTerms(d: DesignSpec, k: number): Term[] | null {
     const single = t.filter(Boolean).length === 1, curved = t.includes(2);
     return model === "interactions" ? !curved : model === "squares" ? single : single && !curved;
   });
+}
+
+const same = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+
+/**
+ * Keeps the results of old cases that the new table repeats. `from` gives the old variable of each new one
+ * and `yFrom` the old result of each new one (-1 for new). A repeated case keeps its number where it can, so
+ * its simulation folder, which is numbered by case, still belongs to it. It also keeps the exact old values,
+ * which the folder was made from.
+ */
+export function keepResults(old: Run[], made: Omit<Run, "y">[], from: number[], yFrom: number[]): { runs: Run[]; kept: number } {
+  const blank = (r: Omit<Run, "y">): Run => ({ kind: r.kind, fit: r.fit, x: r.x, y: yFrom.map(() => null) });
+  const comparable = from.every((f) => f >= 0) && old.every((r) => r.x.length === from.length);
+  const match = made.map(() => -1), used = new Set<number>();
+  if (comparable)
+    made.forEach((r, i) => {
+      const j = old.findIndex((o, n) => !used.has(n) && from.every((f, v) => same(r.x[v], o.x[f])));
+      if (j >= 0) { match[i] = j; used.add(j); }
+    });
+  const slots: (Run | undefined)[] = made.map(() => undefined), rest: Run[] = [];
+  let kept = 0;
+  made.forEach((r, i) => {
+    const j = match[i];
+    if (j < 0) return rest.push(blank(r));
+    const o = old[j], run: Run = { ...blank(r), x: from.map((f) => o.x[f]), y: yFrom.map((q) => (q < 0 ? null : o.y[q] ?? null)), ...(o.sim && { sim: o.sim }) };
+    if (run.y.some((v) => v !== null)) kept++;
+    if (j < made.length && !slots[j]) slots[j] = run;
+    else rest.push({ ...run, sim: undefined });
+  });
+  return { runs: slots.map((s) => s ?? rest.shift()!), kept };
 }

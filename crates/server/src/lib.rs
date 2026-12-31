@@ -2,6 +2,7 @@ mod figure;
 mod link;
 mod runner;
 mod sheet;
+mod sph;
 mod store;
 
 use anyhow::Context;
@@ -353,8 +354,12 @@ async fn folders(Query(q): Query<FolderQuery>) -> Reply<Json<Value>> {
     .await
 }
 
-async fn inspect(Json(l): Json<Link>) -> Reply<Response> {
-    heavy(move || Ok(Json(l.inspect()?).into_response())).await
+async fn inspect(State(s): Db, Json(l): Json<Link>) -> Reply<Response> {
+    heavy(move || {
+        let post = Programs::find(&s).openflow;
+        Ok(Json(l.inspect(post.as_deref())?).into_response())
+    })
+    .await
 }
 
 #[derive(Deserialize)]
